@@ -644,26 +644,35 @@ function tassaTrimestre() {
 // Ogni notte va nel mese in cui cade: un soggiorno 30/11 → 3/12 conta 1 notte a novembre e 2 a dicembre.
 function tassaMesi() {
   const mesi = {}, M = k => mesi[k] || (mesi[k] = { loft: { osp: 0, notti: 0, tassa: 0 }, suite: { osp: 0, notti: 0, tassa: 0 }, senza: [] });
+  const tAnno = iso => iso >= TASSA_ANNI_DAL ? TASSA_EURO : 0;   // qui conta tutto l'anno (dichiarazione di gennaio), anche i mesi già versati
   S.data.bookings.forEach(b => {
     if (b.status !== 'confermata' || !b.checkin || !PROP[b.property] || b.property === 'entrambe') return;
-    if (!b.checkout || !ospTassa(b)) { if ((b.checkout || b.checkin) >= TASSA_DAL) M(b.checkin.slice(0, 7)).senza.push(b); return; }
+    if (!b.checkout || !ospTassa(b)) { if ((b.checkout || b.checkin) >= TASSA_ANNI_DAL) M(b.checkin.slice(0, 7)).senza.push(b); return; }
     const g = ospTassa(b);
-    for (let d = b.checkin; d < b.checkout; d = addDays(d, 1)) { const p = M(d.slice(0, 7))[b.property]; p.notti++; p.osp += g; p.tassa += g * tariffa(d); }
+    for (let d = b.checkin; d < b.checkout; d = addDays(d, 1)) { const p = M(d.slice(0, 7))[b.property]; p.notti++; p.osp += g; p.tassa += g * tAnno(d); }
   });
-  return Object.keys(mesi).filter(k => k >= TASSA_DAL.slice(0, 7)).sort().reverse().map(k => ({ k, ...mesi[k] }));
+  return Object.keys(mesi).filter(k => k >= TASSA_ANNI_DAL.slice(0, 7)).sort().reverse().map(k => ({ k, ...mesi[k] }));
 }
+const TASSA_ANNI_DAL = '2026-01-01';   // mese per mese da gennaio 2026: a gennaio si dichiara tutto l'anno prima
 function apriTassaMesi() {
   const L = tassaMesi(), oggi = todayIso().slice(0, 7), n = v => v.toLocaleString('it-IT');
   const riga = (lab, p, b) => `<div style="display:grid;grid-template-columns:1fr 60px 64px 76px;gap:6px;align-items:baseline;padding:6px 0;${b ? 'font-weight:800;border-top:1px solid var(--line);margin-top:2px;padding-top:8px' : ''}">
       <span>${lab}</span><span style="text-align:right">${n(p.notti)}</span><span style="text-align:right">${n(p.osp)}</span><span style="text-align:right">${meur(p.tassa)}</span></div>`;
-  const html = `<p class="small muted" style="margin:0 0 6px">Notti = notti prenotate nel mese. Ospiti = notti × persone (15 notti da 2 persone = 30 ospiti), 3 € a ospite. Persone: quelle del check-in online se fatto, altrimenti quelle della prenotazione. Un soggiorno a cavallo di due mesi divide le notti tra i due.</p>
+  const anni = [...new Set(L.map(m => m.k.slice(0, 4)))];
+  const annoBox = a => { const ms = L.filter(m => m.k.startsWith(a)), s = f => ms.reduce((t, m) => t + m.loft[f] + m.suite[f], 0), sp = (p, f) => ms.reduce((t, m) => t + m[p][f], 0), mz = ms.reduce((t, m) => t + m.senza.length, 0);
+    return `<div class="card" style="padding:14px;background:var(--ink);color:#fff"><div class="between" style="margin-bottom:6px"><b style="font-size:17px">Anno ${a}</b><span class="small" style="opacity:.75">${a < todayIso().slice(0, 4) ? 'da dichiarare a gennaio' : 'finora + prenotato'}</span></div>
+      <div style="display:grid;grid-template-columns:1fr 60px 64px 86px;gap:6px;font-size:13px;opacity:.75;font-weight:700"><span></span><span style="text-align:right">Notti</span><span style="text-align:right">Ospiti</span><span style="text-align:right">Tassa</span></div>
+      ${['loft', 'suite'].map(p => `<div style="display:grid;grid-template-columns:1fr 60px 64px 86px;gap:6px;padding:4px 0"><span>${PROP[p]}</span><span style="text-align:right">${n(sp(p, 'notti'))}</span><span style="text-align:right">${n(sp(p, 'osp'))}</span><span style="text-align:right">${meur(sp(p, 'tassa'))}</span></div>`).join('')}
+      <div style="display:grid;grid-template-columns:1fr 60px 64px 86px;gap:6px;padding-top:8px;margin-top:2px;border-top:1px solid rgba(255,255,255,.2);font-weight:800;font-size:17px"><span>Totale</span><span style="text-align:right">${n(s('notti'))}</span><span style="text-align:right">${n(s('osp'))}</span><span style="text-align:right">${meur(s('tassa'))}</span></div>
+      ${mz ? `<div class="small" style="margin-top:6px;color:#FFB4A8;font-weight:700">${mz} prenotazion${mz > 1 ? 'i' : 'e'} senza persone o check-out non contat${mz > 1 ? 'e' : 'a'}: le trovi in rosso nei mesi</div>` : ''}</div>`; };
+  const html = `<div class="stack" style="gap:10px;margin-bottom:10px">${anni.map(annoBox).join('')}</div><p class="small muted" style="margin:0 0 6px">Notti = notti prenotate nel mese. Ospiti = notti × persone (15 notti da 2 persone = 30 ospiti), 3 € a ospite. Persone: quelle del check-in online se fatto, altrimenti quelle della prenotazione. Un soggiorno a cavallo di due mesi divide le notti tra i due. Da gennaio 2026: la tassa qui è calcolata su tutti i mesi, anche quelli già versati.</p>
     <div class="stack" style="gap:10px">${L.length ? L.map(m => { const t = { notti: m.loft.notti + m.suite.notti, osp: m.loft.osp + m.suite.osp, tassa: m.loft.tassa + m.suite.tassa };
       return `<div class="card" style="padding:12px 14px">
         <div class="between" style="margin-bottom:4px"><b style="font-size:16px;text-transform:capitalize">${MESI_BREVI[+m.k.slice(5) - 1]} ${m.k.slice(0, 4)}</b>${m.k > oggi ? '<span class="prev">Previsto</span>' : m.k === oggi ? '<span class="prev">In corso</span>' : ''}</div>
         <div class="small muted" style="display:grid;grid-template-columns:1fr 60px 64px 76px;gap:6px;font-weight:700"><span></span><span style="text-align:right">Notti</span><span style="text-align:right">Ospiti</span><span style="text-align:right">Tassa</span></div>
         ${riga('Loft', m.loft)}${riga('Suite', m.suite)}${riga('Totale', t, 1)}
         ${m.senza.length ? `<div class="small" style="color:var(--red-d);font-weight:700;margin-top:4px">${m.senza.length} prenotazion${m.senza.length > 1 ? 'i' : 'e'} senza ospiti o check-out: non contat${m.senza.length > 1 ? 'e' : 'a'} (${m.senza.map(b => esc((b.guest_name || 'ospite').split(' ')[0]) + ' ' + b.checkin.slice(8, 10) + '/' + b.checkin.slice(5, 7)).join(', ')})</div>` : ''}
-      </div>`; }).join('') : '<div class="empty">Nessuna prenotazione da ottobre 2026</div>'}</div>`;
+      </div>`; }).join('') : '<div class="empty">Nessuna prenotazione dal 2026</div>'}</div>`;
   sheet(sheetHead('Tassa di soggiorno · mese per mese') + html, true);
 }
 function versaTassa(importo, prop) {
