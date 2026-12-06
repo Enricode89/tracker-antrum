@@ -1085,7 +1085,7 @@ async function payAllTutto(key) {
   const { error } = await sb.from('bookings').update({ [key]: true }).in('id', ids);
   if (error) return toast('Non salvato: ' + error.message);
   S.data.bookings.forEach(b => { if (ids.includes(b.id)) b[key] = true; });
-  if (key === 'cleaning_paid') for (const b of S.data.bookings.filter(x => ids.includes(x.id))) await papaDaPulizia(b, true);   // anche nelle Spese papà
+  for (const b of S.data.bookings.filter(x => ids.includes(x.id))) await papaDaPulizia(b, true, key);   // anche nelle Spese papà (pulizia o biancheria)
   toast(ids.length + (key === 'linen_paid' ? ' biancherie' : ' pulizie') + ' segnate come pagate'); render(); apriAndamentoPul();
 }
 async function togglePaid(id, key) {
@@ -1093,17 +1093,18 @@ async function togglePaid(id, key) {
   b[key] = v; render();
   const { error } = await sb.from('bookings').update({ [key]: v }).eq('id', id);
   if (error) { b[key] = !v; render(); toast('Non salvato: ' + error.message); return; }
-  if (key === 'cleaning_paid') { await papaDaPulizia(b, v); render(); }
+  await papaDaPulizia(b, v, key); render();   // pulizia e biancheria pagate → Spese papà
 }
-// Pulizia segnata pagata = l'ha pagata papà all'addetta: l'importo va da solo nel debito con papà (Spese papà, tipo pulizie, mai nel bilancio).
+// Pulizia o biancheria (lavanderia) segnata pagata = l'ha pagata papà: l'importo va da solo nel debito con papà (Spese papà, tipo pulizie, mai nel bilancio).
 // Tolta la spunta → la riga sparisce, se non è già stata saldata a papà. Dalla nuova addetta in poi (Enrico, 6/12/2026).
 const PAPA_PUL_DAL = '2026-11-29';
-async function papaDaPulizia(b, on) {
+async function papaDaPulizia(b, on, key = 'cleaning_paid') {
   if (!b.checkout || b.checkout < PAPA_PUL_DAL || !PROP[b.property] || b.property === 'entrambe') return;
-  const src = 'pulizia:' + b.id, ex = papaList().find(e => e.src === src);
+  if (key !== 'cleaning_paid' && key !== 'linen_paid') return;
+  const bi = key === 'linen_paid', src = (bi ? 'biancheria:' : 'pulizia:') + b.id, ex = papaList().find(e => e.src === src);
   if (on && !ex) {
-    const row = { date: b.checkout, descr: 'Pulizia ' + (b.property === 'loft' ? 'via Tasso' : 'via Masuccio') + ' ' + b.checkout.slice(8, 10) + '/' + b.checkout.slice(5, 7),
-      amount: pul(b), property: b.property, kind: 'pulizie', note: 'Automatica: pulizia segnata pagata', src };
+    const row = { date: b.checkout, descr: (bi ? 'Biancheria ' : 'Pulizia ') + (b.property === 'loft' ? 'via Tasso' : 'via Masuccio') + ' ' + b.checkout.slice(8, 10) + '/' + b.checkout.slice(5, 7),
+      amount: bi ? lin(b) : pul(b), property: b.property, kind: 'pulizie', note: 'Automatica: ' + (bi ? 'biancheria' : 'pulizia') + ' segnata pagata', src };
     const { data, error } = await sb.from('papa_spese').insert(row).select();
     if (error) return toast('Spese papà non aggiornate: ' + error.message);
     S.data.papa = papaList().concat(data || []);
@@ -1118,7 +1119,7 @@ async function payAll(key) {
   const { error } = await sb.from('bookings').update({ [key]: true }).in('id', ids);
   if (error) return toast('Non salvato: ' + error.message);
   S.data.bookings.forEach(b => { if (ids.includes(b.id)) b[key] = true; });
-  if (key === 'cleaning_paid') for (const b of S.data.bookings.filter(x => ids.includes(x.id))) await papaDaPulizia(b, true);   // anche nelle Spese papà
+  for (const b of S.data.bookings.filter(x => ids.includes(x.id))) await papaDaPulizia(b, true, key);   // anche nelle Spese papà (pulizia o biancheria)
   toast(ids.length + (key === 'linen_paid' ? ' biancherie' : ' pulizie') + ' segnate come pagate'); render();
 }
 
