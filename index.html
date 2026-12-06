@@ -1013,9 +1013,12 @@ function detRow(b, lab, extra, outline) {
 function shiftMonth(d) { S.m += d; if (S.m < 0) { S.m = 11; S.y--; } if (S.m > 11) { S.m = 0; S.y++; } S.calDay = isoOf(S.y, S.m, 1); render(); }
 
 // ---------------- Pulizie ----------------
+// Elenco pulizie: tutti i check-out da ottobre 2026 fino alla fine del mese scelto, divisi per mese (Enrico, 6/12/2026)
+const PUL_ELENCO_DAL = '2026-10-01';
+const pulElenco = r => S.data.bookings.filter(b => b.status === 'confermata' && b.checkout && b.checkout >= PUL_ELENCO_DAL && b.checkout < r.to);
 function viewPul() {
   const r = range();
-  const all = S.data.bookings.filter(b => b.status === 'confermata' && inR(b.checkout, r)).sort((a, b) => b.checkout.localeCompare(a.checkout));
+  const all = pulElenco(r).sort((a, b) => b.checkout.localeCompare(a.checkout));
   const done = all.filter(b => b.checkout <= todayIso());
   const box = (title, key, cost) => {
     const paid = done.filter(b => b[key]), due = done.filter(b => !b[key]);
@@ -1034,13 +1037,15 @@ function viewPul() {
     <button class="card" style="width:100%;display:flex;align-items:center;gap:12px;padding:12px 14px;border:0;text-align:left;margin-top:10px" onclick="linkPulizie()">${ic('spark', 20)}<span style="flex:1"><b>Link per l'addetta pulizie</b><br><span class="small muted">Solo via Tasso / via Masuccio e i giorni di check-out, con notifiche</span></span>${ic('right', 18)}</button>
     <p class="small muted" style="margin:10px 4px">A ogni check-out: pulizia € 20 + biancheria € 9</p>
     <div class="chips">${chip('tutte', 'Tutte')}${chip('da', 'Da pagare')}${chip('pagate', 'Pagate')}</div>
-    <div class="stack mt" style="gap:8px">${list.length ? list.map(b => { const d = parse(b.checkout), fut = b.checkout > todayIso(); return `
+    <div class="stack mt" style="gap:8px">${list.length ? list.map((b, i) => { const d = parse(b.checkout), fut = b.checkout > todayIso(), mese = b.checkout.slice(0, 7);
+      const titolo = i === 0 || list[i - 1].checkout.slice(0, 7) !== mese ? `<h2 style="font-size:15px;margin:${i ? 14 : 4}px 4px 0;text-transform:capitalize">${MESI_BREVI[+mese.slice(5) - 1]} ${mese.slice(0, 4)} <span class="small muted" style="font-weight:600;text-transform:none">· ${list.filter(x => x.checkout.startsWith(mese)).length}</span></h2>` : '';
+      return titolo + `
       <div class="card stack" style="padding:12px;gap:10px;${fut ? 'opacity:.6' : ''}">
         <div class="row"><div class="datebox"><span>${GG[d.getUTCDay()]}</span><b>${d.getUTCDate()}</b></div>
           <div style="flex:1;min-width:0"><div class="t" style="font-weight:700">${PROP[b.property]}</div><div class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b.guest_name || 'Ospite')} · ${isManual(b) ? 'Manuale' : CANALE[b.source]} · ${eur0(clean(b))}</div></div>
           ${fut ? '<span class="prev">Prevista</span>' : ''}</div>
         ${fut ? '' : `<div class="flags">${flag(b, 'cleaning_paid', 'Pulizia', pul)}${flag(b, 'linen_paid', 'Biancheria', lin)}</div>`}
-      </div>`; }).join('') : `<div class="empty">Nessun check-out in ${periodName()}</div>`}</div>
+      </div>`; }).join('') : `<div class="empty">Nessun check-out da ottobre 2026</div>`}</div>
     ${dueP ? `<button class="btn green mt" onclick="payAll('cleaning_paid')">${ic('check', 18, 2.6)} Segna tutte le pulizie pagate (${dueP})</button>` : ''}
     ${dueL ? `<button class="btn green mt" onclick="payAll('linen_paid')">${ic('check', 18, 2.6)} Segna tutta la biancheria pagata (${dueL})</button>` : ''}`;
 }
@@ -1080,20 +1085,40 @@ async function payAllTutto(key) {
   const { error } = await sb.from('bookings').update({ [key]: true }).in('id', ids);
   if (error) return toast('Non salvato: ' + error.message);
   S.data.bookings.forEach(b => { if (ids.includes(b.id)) b[key] = true; });
+  if (key === 'cleaning_paid') for (const b of S.data.bookings.filter(x => ids.includes(x.id))) await papaDaPulizia(b, true);   // anche nelle Spese papà
   toast(ids.length + (key === 'linen_paid' ? ' biancherie' : ' pulizie') + ' segnate come pagate'); render(); apriAndamentoPul();
 }
 async function togglePaid(id, key) {
   const b = S.data.bookings.find(x => x.id === id); const v = !b[key];
   b[key] = v; render();
   const { error } = await sb.from('bookings').update({ [key]: v }).eq('id', id);
-  if (error) { b[key] = !v; render(); toast('Non salvato: ' + error.message); }
+  if (error) { b[key] = !v; render(); toast('Non salvato: ' + error.message); return; }
+  if (key === 'cleaning_paid') { await papaDaPulizia(b, v); render(); }
+}
+// Pulizia segnata pagata = l'ha pagata papà all'addetta: l'importo va da solo nel debito con papà (Spese papà, tipo pulizie, mai nel bilancio).
+// Tolta la spunta → la riga sparisce, se non è già stata saldata a papà. Dalla nuova addetta in poi (Enrico, 6/12/2026).
+const PAPA_PUL_DAL = '2026-11-29';
+async function papaDaPulizia(b, on) {
+  if (!b.checkout || b.checkout < PAPA_PUL_DAL || !PROP[b.property] || b.property === 'entrambe') return;
+  const src = 'pulizia:' + b.id, ex = papaList().find(e => e.src === src);
+  if (on && !ex) {
+    const row = { date: b.checkout, descr: 'Pulizia ' + (b.property === 'loft' ? 'via Tasso' : 'via Masuccio') + ' ' + b.checkout.slice(8, 10) + '/' + b.checkout.slice(5, 7),
+      amount: pul(b), property: b.property, kind: 'pulizie', note: 'Automatica: pulizia segnata pagata', src };
+    const { data, error } = await sb.from('papa_spese').insert(row).select();
+    if (error) return toast('Spese papà non aggiornate: ' + error.message);
+    S.data.papa = papaList().concat(data || []);
+  } else if (!on && ex && !ex.paid_at) {
+    const { error } = await sb.from('papa_spese').delete().eq('id', ex.id);
+    if (!error) S.data.papa = papaList().filter(e => e.id !== ex.id);
+  }
 }
 async function payAll(key) {
   const r = range();
-  const ids = S.data.bookings.filter(b => b.status === 'confermata' && inR(b.checkout, r) && b.checkout <= todayIso() && !b[key]).map(b => b.id);
+  const ids = pulElenco(r).filter(b => b.checkout <= todayIso() && !b[key]).map(b => b.id);   // stesso elenco della pagina: da ottobre 2026 in poi
   const { error } = await sb.from('bookings').update({ [key]: true }).in('id', ids);
   if (error) return toast('Non salvato: ' + error.message);
   S.data.bookings.forEach(b => { if (ids.includes(b.id)) b[key] = true; });
+  if (key === 'cleaning_paid') for (const b of S.data.bookings.filter(x => ids.includes(x.id))) await papaDaPulizia(b, true);   // anche nelle Spese papà
   toast(ids.length + (key === 'linen_paid' ? ' biancherie' : ' pulizie') + ' segnate come pagate'); render();
 }
 
