@@ -374,23 +374,29 @@ const S = {
 
 // notifica "nuovo check-in" → apre direttamente la scheda del soggiorno (?apri=<id prenotazione>)
 function apriDaLink() {
-  const id = new URLSearchParams(location.search).get('apri');
+  const qp = new URLSearchParams(location.search), id = qp.get('apri'), pd = qp.get('pul');
+  if (pd) {                                                     // notifica "nota pulizia" → sezione Pulizie, sulla pulizia di quel giorno
+    history.replaceState(null, '', location.pathname); S.pulFilter = 'tutte'; go('pul');
+    setTimeout(() => { const el = document.querySelector(`[data-pul="${pd}"]`); if (el) el.scrollIntoView({ block: 'center' }); }, 150);
+    return;
+  }
   if (!id) return;
   history.replaceState(null, '', location.pathname);
   if (S.data.bookings.some(b => b.id === id)) openBooking(id);
 }
 async function loadData() {
-  const [b, e, f, a, pp, pm] = await Promise.all([
+  const [b, e, f, a, pp, pm, pn] = await Promise.all([
     sb.from('bookings').select('*').order('checkin'),
     sb.from('expenses').select('*').order('date'),
     sb.from('fixed_expenses').select('*').order('property'),
     sb.from('adjustments').select('*'),
     sb.from('papa_spese').select('*').order('date', { nullsFirst: true }),
     sb.from('pulizie_manuali').select('*').order('data'),
+    sb.from('pulizie_note').select('*').gte('giorno', addDays(todayIso(), -120)).order('created_at'),
   ]);
   const err = b.error || e.error || f.error || a.error;
   if (err) throw err;
-  S.data = { bookings: b.data, expenses: e.data, fixed: f.data, adj: a.data, papa: pp.error ? [] : pp.data, pulx: pm.error ? [] : pm.data };
+  S.data = { bookings: b.data, expenses: e.data, fixed: f.data, adj: a.data, papa: pp.error ? [] : pp.data, pulx: pm.error ? [] : pm.data, pnote: pn.error ? [] : pn.data };
   S.caricato = Date.now();
   salvaCache();
 }
@@ -1162,15 +1168,21 @@ function viewPul() {
     <div class="stack mt" style="gap:8px">${list.length ? list.map((b, i) => { const d = parse(b.checkout), fut = b.checkout > todayIso(), mese = b.checkout.slice(0, 7);
       const titolo = i === 0 || list[i - 1].checkout.slice(0, 7) !== mese ? `<h2 style="font-size:15px;margin:${i ? 14 : 4}px 4px 0;text-transform:capitalize">${MESI_BREVI[+mese.slice(5) - 1]} ${mese.slice(0, 4)} <span class="small muted" style="font-weight:600;text-transform:none">· ${list.filter(x => x.checkout.startsWith(mese)).length}</span></h2>` : '';
       return titolo + `
-      <div class="card stack" style="padding:12px;gap:10px;${fut ? 'opacity:.6' : ''}">
+      <div class="card stack" data-pul="${b.checkout}" style="padding:12px;gap:10px;${fut ? 'opacity:.6' : ''}">
         <div class="row"><div class="datebox"><span>${GG[d.getUTCDay()]}</span><b>${d.getUTCDate()}</b></div>
           <div style="flex:1;min-width:0"><div class="t" style="font-weight:700">${PROP[b.property]}</div><div class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b.guest_name || 'Ospite')} · ${b.extra ? 'Pulizia a mano' : isManual(b) ? 'Manuale' : CANALE[b.source]} · ${eur0(clean(b))}</div></div>
           ${b.extra ? `<button class="iconbtn" style="width:34px;height:34px;flex-shrink:0" aria-label="Modifica pulizia a mano" onclick="openPulExtra('${b.id}')">${ic('right', 16)}</button>` : ''}
           ${fut ? '<span class="prev">Prevista</span>' : ''}</div>
         ${fut ? '' : `<div class="flags">${flag(b, 'cleaning_paid', 'Pulizia', pul)}${lin(b) ? flag(b, 'linen_paid', 'Biancheria', lin) : ''}</div>`}
+        ${notaAddetta(b)}
       </div>`; }).join('') : `<div class="empty">Nessun check-out da ottobre 2026</div>`}</div>
     ${dueP ? `<button class="btn green mt" onclick="payAll('cleaning_paid')">${ic('check', 18, 2.6)} Segna tutte le pulizie pagate (${dueP})</button>` : ''}
     ${dueL ? `<button class="btn green mt" onclick="payAll('linen_paid')">${ic('check', 18, 2.6)} Segna tutta la biancheria pagata (${dueL})</button>` : ''}`;
+}
+// Note scritte dall'addetta sulla sua pagina (8/12/2026): sotto la pulizia di quel giorno e quella casa
+function notaAddetta(b) {
+  const n = ((S.data && S.data.pnote) || []).filter(x => x.property === b.property && x.giorno === b.checkout);
+  return n.map(x => `<div class="small" style="background:#FFF4D6;color:#5A4300;border-radius:12px;padding:9px 11px;white-space:pre-wrap;word-break:break-word;opacity:1"><b style="display:block;font-size:11px;letter-spacing:.04em">📝 NOTA DELL'ADDETTA · ${new Date(x.created_at).toLocaleString('it-IT', { timeZone: 'Europe/Rome', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b>${esc(x.testo)}</div>`).join('');
 }
 // In alto: quanto resta da pagare in TUTTO (tutti i mesi), diviso pulizie / biancheria. Toccandolo: andamento mese per mese.
 const PUL_DAL = '2025-09-01';   // storico pulizie/biancheria considerato da settembre 2025 (scelta di Enrico)
