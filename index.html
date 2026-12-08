@@ -1161,7 +1161,7 @@ function viewPul() {
   const flag = (b, key, label, cost) => `<button class="paybtn ${b[key] ? 'ok' : 'no'}" aria-label="${label} ${b[key] ? 'pagata' : 'da pagare'}: tocca per cambiare" onclick="togglePaid('${b.id}','${key}')">${ic(b[key] ? 'check' : 'x', 15, 3)}${label} ${eur0(cost(b))}</button>`;
   const dueP = done.filter(b => !b.cleaning_paid).length, dueL = done.filter(b => !b.linen_paid).length;
   return header('Pulizie') + pushCard() + pulSituazione() + `
-    <button class="card" style="width:100%;display:flex;align-items:center;gap:12px;padding:12px 14px;border:0;text-align:left;margin-top:10px" onclick="linkPulizie()">${ic('spark', 20)}<span style="flex:1"><b>Link per l'addetta pulizie</b><br><span class="small muted">Solo via Tasso / via Masuccio e i giorni di check-out, con notifiche</span></span>${ic('right', 18)}</button>
+    <button class="card" style="width:100%;display:flex;align-items:center;gap:12px;padding:12px 14px;border:0;text-align:left;margin-top:10px" onclick="linkPulizie()">${ic('spark', 20)}<span style="flex:1"><b>Link per Michela · pulizie</b><br><span class="small muted">Solo via Tasso / via Masuccio e i giorni di check-out, con notifiche e note</span></span>${ic('right', 18)}</button>
     <button class="multibtn" style="margin-top:10px" onclick="openPulExtra()">＋ Aggiungi pulizia a mano</button>
     <p class="small muted" style="margin:10px 4px">A ogni check-out: pulizia € 20 + biancheria € 9 · a mano: es. un ospite senza prenotazione</p>
     <div class="chips">${chip('tutte', 'Tutte')}${chip('da', 'Da pagare')}${chip('pagate', 'Pagate')}</div>
@@ -1182,7 +1182,7 @@ function viewPul() {
 // Note scritte dall'addetta sulla sua pagina (8/12/2026): sotto la pulizia di quel giorno e quella casa
 function notaAddetta(b) {
   const n = ((S.data && S.data.pnote) || []).filter(x => x.property === b.property && x.giorno === b.checkout);
-  return n.map(x => `<div class="small" style="background:#FFF4D6;color:#5A4300;border-radius:12px;padding:9px 11px;white-space:pre-wrap;word-break:break-word;opacity:1"><b style="display:block;font-size:11px;letter-spacing:.04em">📝 NOTA DELL'ADDETTA · ${new Date(x.created_at).toLocaleString('it-IT', { timeZone: 'Europe/Rome', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b>${esc(x.testo)}</div>`).join('');
+  return n.map(x => `<div class="small" style="background:#FFF4D6;color:#5A4300;border-radius:12px;padding:9px 11px;white-space:pre-wrap;word-break:break-word;opacity:1"><b style="display:block;font-size:11px;letter-spacing:.04em">📝 NOTA DI MICHELA · ${new Date(x.created_at).toLocaleString('it-IT', { timeZone: 'Europe/Rome', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b>${esc(x.testo)}</div>`).join('');
 }
 // In alto: quanto resta da pagare in TUTTO (tutti i mesi), diviso pulizie / biancheria. Toccandolo: andamento mese per mese.
 const PUL_DAL = '2025-09-01';   // storico pulizie/biancheria considerato da settembre 2025 (scelta di Enrico)
@@ -1254,7 +1254,7 @@ function drawPulExtra(x) {
       <label class="field">Pulizia<div class="money"><span>€</span><input id="px_a" inputmode="decimal" value="${esc(imp)}"></div></label></div>
     <label class="field">Nota <span class="muted" style="font-weight:500">(es. nome dell'ospite, solo per te)</span><input id="px_n" value="${esc(nota)}" placeholder="facoltativa" autocomplete="off"></label>
     <label class="check"><input type="checkbox" id="px_l" ${PX.lin ? 'checked' : ''} onchange="PX.lin=this.checked"><span style="flex:1">Con biancheria · € 9</span></label>
-    <p class="small muted" style="margin:0">La vede anche l'addetta (via Tasso / via Masuccio, senza nota) con la notifica. Segnata pagata → va nelle spese da dare a papà.</p>
+    <p class="small muted" style="margin:0">La vede anche Michela (via Tasso / via Masuccio, senza nota) con la notifica. Segnata pagata → va nelle spese da dare a papà.</p>
     <button class="btn" onclick="salvaPulExtra()">Salva</button>
     ${PX.id ? `<button class="btn ghost" style="color:var(--red-d)" onclick="eliminaPulExtra()">Elimina pulizia</button>` : ''}</div>`);
 }
@@ -1267,7 +1267,7 @@ async function salvaPulExtra() {
   const { data, error } = await q;
   if (error) return toast('Non salvata: ' + error.message);
   S.data.pulx = (S.data.pulx || []).filter(p => p.id !== (data[0] || {}).id).concat(data);
-  closeSheet(); toast(PX.id ? 'Pulizia aggiornata' : 'Pulizia aggiunta · l\'addetta riceve l\'avviso'); render();
+  closeSheet(); toast(PX.id ? 'Pulizia aggiornata' : 'Pulizia aggiunta · Michela riceve l\'avviso'); render();
 }
 async function eliminaPulExtra() {
   const x = (S.data.pulx || []).find(p => p.id === PX.id);
@@ -1664,8 +1664,8 @@ function msgCheckin(b) {
 }
 // Link per l'addetta pulizie (pagina antrumapartments.com/pulizie/): niente nomi né importi; notifiche per pulizie nuove, annullate o spostate
 async function linkPulizie(nuovo) {
-  if (nuovo && !confirm('Creare un link nuovo? Quello vecchio smette di funzionare e l\'addetta dovrà riattivare le notifiche.')) return;
-  sheet(sheetHead('Link addetta pulizie') + '<p class="muted" style="text-align:center;margin:30px 0">Un attimo…</p>');
+  if (nuovo && !confirm('Creare un link nuovo? Quello vecchio smette di funzionare e Michela dovrà riattivare le notifiche.')) return;
+  sheet(sheetHead('Link per Michela') + '<p class="muted" style="text-align:center;margin:30px 0">Un attimo…</p>');
   try {
     const { data } = await sb.auth.getSession();
     const r = await fetch(SCRIPT_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -1673,17 +1673,17 @@ async function linkPulizie(nuovo) {
     if (!r.ok) throw new Error(r.errore || 'non riuscito');
     S.linkPul = r.url;
     const bt = 'height:46px;font-size:15px;background:#fff;color:var(--ink);border:1px solid var(--line)';
-    sheet(sheetHead('Link addetta pulizie') + `<div class="stack" style="gap:12px">
+    sheet(sheetHead('Link per Michela') + `<div class="stack" style="gap:12px">
       <p style="margin:0">Vede solo <b>Pulizia via Tasso</b> e <b>Pulizia via Masuccio</b> nei giorni di check-out, il calendario e le pulizie già fatte. Niente nomi né importi.</p>
       <div class="card small" style="padding:12px 14px;${r.iscritti ? 'background:var(--green-t);color:#17633A' : ''}"><b>${r.iscritti ? '🔔 Notifiche attive su ' + r.iscritti + (r.iscritti === 1 ? ' telefono' : ' telefoni') : '🔕 Notifiche non ancora attivate'}</b><br>${r.iscritti ? 'Le arriva un avviso per ogni pulizia nuova, annullata o spostata.' : 'Le attiva lei dal link con il tasto "Attiva".'}</div>
       <button class="btn green" onclick="mandaLinkPulizie()">${ic('chat', 18)} Manda su WhatsApp</button>
       <button class="btn" style="${bt}" onclick="condividi(S.linkPul)">Copia solo il link</button>
       <button class="btn" style="${bt}" onclick="apriInterno(S.linkPul,'Pulizie · come la vede lei')">Guarda la sua pagina</button>
       <button class="btn ghost" onclick="linkPulizie(true)">Crea un link nuovo (il vecchio non funziona più)</button></div>`);
-  } catch (e) { sheet(sheetHead('Link addetta pulizie') + `<p style="text-align:center;margin:30px 0">Non riuscito: ${esc(e.message || String(e))}</p>`); }
+  } catch (e) { sheet(sheetHead('Link per Michela') + `<p style="text-align:center;margin:30px 0">Non riuscito: ${esc(e.message || String(e))}</p>`); }
 }
 function msgPulizie() {
-  return `Ciao! Ecco il link con le pulizie di via Tasso e via Masuccio:\n${S.linkPul}\nTrovi i giorni di check-out, il calendario e le pulizie già fatte.\nPer ricevere una notifica quando arriva una nuova pulizia premi "Attiva". Su iPhone prima tocca Condividi → "Aggiungi alla schermata Home" e apri Pulizie da lì.`;
+  return `Ciao Michela! Ecco il link con le pulizie di via Tasso e via Masuccio:\n${S.linkPul}\nTrovi i giorni di check-out, il calendario e le pulizie già fatte. Sotto ogni pulizia puoi scrivermi una nota (cosa manca, cosa si è rotto): mi arriva subito.\nPer ricevere una notifica quando arriva una nuova pulizia premi "Attiva". Su iPhone prima tocca Condividi → "Aggiungi alla schermata Home" e apri Pulizie da lì.`;
 }
 function mandaLinkPulizie() { location.href = 'https://wa.me/?text=' + encodeURIComponent(msgPulizie()); }
 async function copiaCheckin(id) { return condividi(msgCheckin(S.data.bookings.find(x => x.id === id))); }
