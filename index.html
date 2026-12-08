@@ -132,6 +132,10 @@ h2{margin:0;font-size:17px;font-weight:700}
 .cell .n{align-self:center;width:30px;height:30px;line-height:30px;border-radius:999px;font-size:14px;font-weight:600;text-align:center}
 .cell.sel .n{background:var(--ink);color:#fff;font-weight:800}
 .cell.today .n{box-shadow:inset 0 0 0 2px var(--ink)}
+.cell.rng{background:#E6EEF8}.cell.rng.r0{border-radius:12px 0 0 12px}.cell.rng.r1{border-radius:0 12px 12px 0}.cell.rng.r0.r1{border-radius:12px}
+.cell.rng.r0 .n,.cell.rng.r1 .n{background:#1F5FAE;color:#fff;font-weight:800}
+.multibtn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:10px;height:40px;border-radius:12px;border:1px dashed #9DB6D6;background:#F3F7FC;color:#1F5FAE;font-weight:700;font-size:14px}
+.multibtn[aria-pressed="true"]{border-style:solid;background:#1F5FAE;color:#fff}
 .cell .b{display:block;height:9px;margin:0 3px;border-radius:6px;background:#EEF0EC}
 .cell .b.big{height:22px;background:transparent}
 
@@ -317,6 +321,11 @@ const pul = b => +(b.cleaning_cost ?? 20);   // solo pulizia
 const lin = b => +(b.linen_cost ?? 9);       // solo biancheria (7 € fino al 24/11/2026, poi 9 €: il valore vero è salvato su ogni prenotazione)
 const clean = b => pul(b) + lin(b);
 const unpaid = b => (b.cleaning_paid ? 0 : pul(b)) + (b.linen_paid ? 0 : lin(b));
+// Pulizie inserite a mano (8/12/2026): es. un ospite senza prenotazione. Tabella pulizie_manuali, trattate come un check-out
+// (elenco Pulizie, pagina addetta, spese papà, bilancio) ma senza notti né incassi.
+const pulExtra = () => ((S.data && S.data.pulx) || []).map(x => ({ id: x.id, extra: true, property: x.property, checkout: x.data, status: 'confermata',
+  guest_name: x.nota || 'Ospite', cleaning_cost: x.cleaning_cost, linen_cost: x.linen_cost, cleaning_paid: x.cleaning_paid, linen_paid: x.linen_paid }));
+const pulTutte = () => S.data.bookings.concat(pulExtra());
 
 function toast(msg) {
   const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
@@ -342,16 +351,17 @@ function apriDaLink() {
   if (S.data.bookings.some(b => b.id === id)) openBooking(id);
 }
 async function loadData() {
-  const [b, e, f, a, pp] = await Promise.all([
+  const [b, e, f, a, pp, pm] = await Promise.all([
     sb.from('bookings').select('*').order('checkin'),
     sb.from('expenses').select('*').order('date'),
     sb.from('fixed_expenses').select('*').order('property'),
     sb.from('adjustments').select('*'),
     sb.from('papa_spese').select('*').order('date', { nullsFirst: true }),
+    sb.from('pulizie_manuali').select('*').order('data'),
   ]);
   const err = b.error || e.error || f.error || a.error;
   if (err) throw err;
-  S.data = { bookings: b.data, expenses: e.data, fixed: f.data, adj: a.data, papa: pp.error ? [] : pp.data };
+  S.data = { bookings: b.data, expenses: e.data, fixed: f.data, adj: a.data, papa: pp.error ? [] : pp.data, pulx: pm.error ? [] : pm.data };
   S.caricato = Date.now();
   salvaCache();
 }
@@ -422,6 +432,7 @@ function calc(r) {
       if (n) { add(p, 'notti', n); t.ch[isManual(b) ? 'diretta' : b.source] += n; }
     }
   });
+  pulExtra().filter(b => b.checkout >= r.from && b.checkout <= r.to && inR(b.checkout, r)).forEach(b => { add(b.property, 'pulizie', clean(b)); add(b.property, 'nPulizie', 1); });
   S.data.expenses.filter(x => inR(x.date, r)).forEach(x => { add(x.property, 'spese', +x.amount); if (x.category === 'tassa_soggiorno') add(x.property, 'tassaVers', +x.amount); });
   fixedOccurrences(r).forEach(f => add(f.property, 'fisse', +f.amount));
   if (S.mode === 'anno') S.data.adj.filter(a => inR(a.date, r)).forEach(a => { add(a.property, 'rett', +a.amount); add(a.property, 'incasso', +a.amount); });
@@ -473,7 +484,7 @@ function viewBilancio() {
       <div class="ic" style="background:${tint};color:${ink}">${ic(icon)}</div>
       <span class="lab">${lab}</span><span class="big">${big}</span><span class="sub">${sub}</span></button>`;
   const occ = Math.round(c.notti / (r.days * 2) * 100);
-  const daPagare = S.data.bookings.filter(b => b.status === 'confermata' && b.checkout && b.checkout <= todayIso() && (!b.cleaning_paid || !b.linen_paid));
+  const daPagare = pulTutte().filter(b => b.status === 'confermata' && b.checkout && b.checkout <= todayIso() && (!b.cleaning_paid || !b.linen_paid));
   let html = header('Bilancio', true) + `<section class="tiles">
     ${tile('guadagno', 'trend', '#E2F3E8', '#1E7A45', 'Guadagno netto', meur0(c.netto), 'incassato ' + meur0(c.incasso) + (c.stim ? ' · ' + meur0(c.stim) + ' stimati' : ''))}
     ${tile('strutture', 'house', '#EEE9F8', '#5B3FA0', 'Strutture', `<span style="font-size:16px;line-height:1.35;display:block">Loft ${meur0(c.loft.netto)}<br>Suite ${meur0(c.suite.netto)}</span>`, 'entrate e uscite')}
@@ -754,14 +765,14 @@ function viewPer() {
   const rTot = { from: monthRange(from).from, to: monthRange(to).to };
   html += `<button class="btn mt" style="background:#fff;color:var(--ink);border:1px solid #D9DCD6;width:100%" onclick="setPer({mov:${!P.mov}})">${ic('swap', 18)} ${P.mov ? 'Nascondi' : 'Vedi'} i movimenti del periodo</button>`;
   if (P.mov) {
-    const propOf = x => (x.b || x.x || x.f || {}).property;
+    const propOf = x => (x.b || x.x || x.f || x.pm || {}).property;
     const list = movements(rTot).filter(x => P.prop === 'entrambe' || propOf(x) === P.prop || propOf(x) === 'entrambe')
       .map(x => P.prop !== 'entrambe' && propOf(x) === 'entrambe' ? { ...x, a: x.a / 2, s: x.s + ' · metà' } : x);
     let last = '';
     html += '<div class="mt">';
     list.forEach(x => {
       if (x.d !== last) { if (last) html += '</div>'; const d = parse(x.d); html += `<div class="daylab">${GG_L[d.getUTCDay()]} ${d.getUTCDate()} ${MESI_B[d.getUTCMonth()]}</div><div class="list">`; last = x.d; }
-      const click = x.b ? `openBooking('${x.b.id}')` : x.x ? `openExpense('${x.x.id}')` : x.f ? `go('fisse')` : '';
+      const click = x.b ? `openBooking('${x.b.id}')` : x.x ? `openExpense('${x.x.id}')` : x.f ? `go('fisse')` : x.pm ? `openPulExtra('${x.pm.id}')` : '';
       html += `<button class="item" ${click ? `onclick="${click}"` : 'disabled style="opacity:1;cursor:default"'}><span class="dot" style="background:${x.color}"></span>
         <div style="flex:1;min-width:0"><div class="t">${esc(x.t)}</div><div class="s">${x.s}</div></div>
         <span class="amt ${x.kind === 'in' ? 'plus' : 'minus'}">${x.a == null ? '—' : (x.kind === 'in' ? '+ ' : '− ') + eur(x.a)}</span></button>`;
@@ -782,6 +793,8 @@ function movements(r) {
   });
   S.data.bookings.filter(b => b.status === 'confermata' && inR(b.checkout, r)).forEach(b =>
     out.push({ d: b.checkout, kind: 'out', b, t: 'Pulizia + biancheria', s: `${PROP[b.property]} · check-out ${esc(b.guest_name || '')}`, a: clean(b), color: '#1C6E85', auto: 'AUTO' }));
+  pulExtra().filter(b => inR(b.checkout, r)).forEach(b =>
+    out.push({ d: b.checkout, kind: 'out', pm: b, t: 'Pulizia extra' + (lin(b) ? ' + biancheria' : ''), s: `${PROP[b.property]} · ${esc(b.guest_name)}`, a: clean(b), color: '#1C6E85', auto: 'MANUALE' }));
   S.data.expenses.filter(x => inR(x.date, r)).forEach(x => { const c = CAT_SPESA[x.category] || CAT_SPESA.spese;
     out.push({ d: x.date, kind: 'out', x, t: c.l, s: `${x.property === 'entrambe' ? 'Loft + Suite' : PROP[x.property]}${x.note ? ' · ' + esc(x.note) : ''}`, a: +x.amount, color: c.fg }); });
   fixedOccurrences(r).forEach(f => out.push({ d: f.date, kind: 'out', f, t: f.name, s: PROP[f.property], a: +f.amount, color: '#5B3FA0', auto: 'FISSA' }));
@@ -812,7 +825,7 @@ function viewMov() {
   html += '<div>';
   list.forEach(x => {
     if (x.d !== last) { if (last) html += '</div>'; const d = parse(x.d); html += `<div class="daylab">${GG_L[d.getUTCDay()]} ${d.getUTCDate()} ${MESI_B[d.getUTCMonth()]}</div><div class="list">`; last = x.d; }
-    const click = x.b ? `openBooking('${x.b.id}')` : x.x ? `openExpense('${x.x.id}')` : x.f ? `go('fisse')` : '';
+    const click = x.b ? `openBooking('${x.b.id}')` : x.x ? `openExpense('${x.x.id}')` : x.f ? `go('fisse')` : x.pm ? `openPulExtra('${x.pm.id}')` : '';
     html += `<button class="item" ${click ? `onclick="${click}"` : 'disabled style="opacity:1;cursor:default"'}>
       <span class="dot" style="background:${x.color}"></span>
       <div style="flex:1;min-width:0"><div class="t">${esc(x.t)}</div><div class="s">${x.s}${x.auto ? ` <span class="badge" style="background:#EEF0EC;color:var(--muted)">${x.auto}</span>` : ''}${x.missing ? ' <span class="badge" style="background:var(--amber-t);color:var(--amber-d)">DA COMPLETARE</span>' : ''}${x.stim ? ' <span class="badge val">DA VALIDARE IMPORTO</span>' : ''}</div></div>
@@ -964,7 +977,8 @@ function viewCal(titolo = 'Calendario') {
   for (let i = 0; i < lead; i++) cells += '<span></span>';
   for (let d = 1; d <= dim; d++) {
     const iso = isoOf(y, m, d);
-    cells += `<button class="cell ${iso === S.calDay ? 'sel' : ''} ${iso === todayIso() ? 'today' : ''}" aria-label="${d} ${MESI[m]}" onclick="S.calDay='${iso}';render()">
+    const R = S.multi, inR = R && R.a && iso >= R.a && iso <= (R.b || R.a);
+    cells += `<button class="cell ${!R && iso === S.calDay ? 'sel' : ''} ${iso === todayIso() ? 'today' : ''}${inR ? ' rng' : ''}${inR && iso === R.a ? ' r0' : ''}${inR && iso === (R.b || R.a) ? ' r1' : ''}" aria-label="${d} ${MESI[m]}" onclick="${R ? `multiTocca('${iso}')` : `S.calDay='${iso}';render()`}">
       <span class="n">${d}</span>${props.map(p => `<span class="b ${props.length === 1 ? 'big' : ''}" style="${barStyle(p, iso, props.length === 1)}"></span>`).join('')}</button>`;
   }
   const seg = (k, l) => `<button aria-pressed="${S.calProp === k}" onclick="S.calProp='${k}';render()">${l}</button>`;
@@ -992,10 +1006,54 @@ function viewCal(titolo = 'Calendario') {
     <div class="seg">${seg('entrambe', 'Entrambe')}${seg('loft', 'Loft')}${seg('suite', 'Suite')}</div></header>
     <section class="cal"><div class="dow"><span>LUN</span><span>MAR</span><span>MER</span><span>GIO</span><span>VEN</span><span>SAB</span><span>DOM</span></div>
     <div class="grid">${cells}</div>
-    <p class="small muted" style="text-align:center;margin:8px 0 0">${props.length === 2 ? 'Barra sopra: Loft · barra sotto: Suite · ' : ''}<span style="display:inline-block;width:14px;height:8px;border-radius:3px;vertical-align:0;background:repeating-linear-gradient(135deg,#8A9199 0 3px,#B9BEC4 3px 6px)"></span> bloccato</p></section>
+    <p class="small muted" style="text-align:center;margin:8px 0 0">${props.length === 2 ? 'Barra sopra: Loft · barra sotto: Suite · ' : ''}<span style="display:inline-block;width:14px;height:8px;border-radius:3px;vertical-align:0;background:repeating-linear-gradient(135deg,#8A9199 0 3px,#B9BEC4 3px 6px)"></span> bloccato</p>
+    <button class="multibtn" aria-pressed="${!!S.multi}" onclick="multiToggle()">${S.multi ? '✕ Chiudi selezione' : '☐ Seleziona più giorni'}</button></section>
     <div class="minis mt">${['airbnb', 'booking', 'diretta'].map(k => `<div class="mini" style="background:#fff;flex-direction:row;align-items:center;gap:8px"><span class="sw" style="width:12px;height:12px;border-radius:4px;background:${CH_COL[k]}"></span><span style="font-size:12px;color:var(--ink)">${k === 'diretta' ? 'Manuali' : CANALE[k]} <span class="muted">${nightsBy[k]}</span></span></div>`).join('')}</div>
     <p class="small muted" style="margin:6px 4px 0">Notti nel mese per canale</p>
-    <section class="mt2 stack" style="gap:10px"><h2 style="font-size:18px">${GG_L[dowOf(day)]} ${dLabel(day)}</h2><div class="list">${det}</div></section>`;
+    ${S.multi ? multiPannello(props) : `<section class="mt2 stack" style="gap:10px"><h2 style="font-size:18px">${GG_L[dowOf(day)]} ${dLabel(day)}</h2><div class="list">${det}</div></section>`}`;
+}
+// ---- Selezione di più giorni (8/12/2026): tocca il primo e l'ultimo giorno → prenotazione o blocco in una volta ----
+function multiToggle() { S.multi = S.multi ? null : { a: null, b: null, p: S.calProp === 'suite' ? 'suite' : S.calProp === 'loft' ? 'loft' : 'loft' }; render(); }
+function multiTocca(iso) {
+  const R = S.multi;
+  if (!R.a || R.b) { R.a = iso; R.b = null; }
+  else if (iso < R.a) { R.b = R.a; R.a = iso; }
+  else R.b = iso;
+  render();
+}
+function multiPannello(props) {
+  const R = S.multi;
+  if (!R.a) return `<section class="mt2 card stack" style="gap:6px;background:#F3F7FC"><b style="font-size:16px">Seleziona le notti</b>
+    <span class="small muted">Tocca la prima notte e poi l'ultima (anche in mesi diversi: usa le frecce). Poi scegli se aggiungere una prenotazione o bloccare.</span></section>`;
+  const a = R.a, z = R.b || R.a, n = diffDays(a, dPiu(z)), oggi = todayIso();
+  const ps = R.p === 'entrambe' ? ['loft', 'suite'] : [R.p];
+  const occ = S.data.bookings.filter(b => b.status === 'confermata' && b.checkout && ps.includes(b.property) && b.checkin <= z && a < b.checkout);
+  let te = false; if (PRZ.cfg) for (let d = a; d <= z; d = dPiu(d)) ps.forEach(p => { if (przNotte(p, d).chiuso) te = true; });
+  const futuro = z >= oggi, bt = 'height:48px;font-size:15px';
+  const seg = ['loft', 'suite', 'entrambe'].map(p => `<button aria-pressed="${R.p === p}" onclick="S.multi.p='${p}';render()">${p === 'entrambe' ? 'Entrambe' : PROP[p]}</button>`).join('');
+  return `<section class="mt2 card stack" style="gap:12px;border:2px solid #1F5FAE">
+    <div><div class="small muted" style="font-weight:700">${R.b ? 'NOTTI SELEZIONATE' : 'PRIMA NOTTE · tocca l\'ultima'}</div>
+      <div style="font-size:20px;font-weight:800">${GG_L[dowOf(a)].slice(0, 3)} ${dLabel(a)}${R.b ? ' → ' + GG_L[dowOf(z)].slice(0, 3) + ' ' + dLabel(z) : ''}</div>
+      <div class="small muted">${n} ${n === 1 ? 'notte' : 'notti'} · check-out ${dLabel(dPiu(z))}</div></div>
+    <div class="seg">${seg}</div>
+    ${occ.length ? `<div class="small" style="background:#FFF4D6;color:#6B4E00;border-radius:12px;padding:8px 12px">Già occupate in parte: ${occ.map(b => `${PROP[b.property]} · ${esc((b.guest_name || 'Ospite').split(' ')[0])} ${dLabel(b.checkin)}–${dLabel(b.checkout)}`).join(' · ')}</div>` : ''}
+    ${R.p === 'entrambe' ? '' : `<button class="btn" style="${bt};background:var(--green)" onclick="multiPrenota()">＋ Aggiungi prenotazione</button>`}
+    ${futuro ? `<button class="btn" style="${bt};background:#fff;color:var(--ink);border:1px solid var(--line)" onclick="multiBlocca('chiudi')" ${PRZ.cfg ? '' : 'disabled'}>${ic('lock', 16)} Blocca ${n === 1 ? 'la notte' : 'le ' + n + ' notti'}</button>` : ''}
+    ${futuro && te ? `<button class="btn ghost" style="${bt}" onclick="multiBlocca('apri')">Sblocca ${n === 1 ? 'la notte' : 'le notti'}</button>` : ''}
+    <p class="small muted" style="margin:0">${R.p === 'entrambe' ? 'Per una prenotazione scegli Loft o Suite. ' : ''}Bloccate: sito subito, Airbnb e Booking al loro prossimo aggiornamento.</p></section>`;
+}
+function multiPrenota() {
+  const R = S.multi, z = R.b || R.a;
+  N = { tipo: 'entrata', cat: 'diretta', prop: R.p, pre: { cin: R.a, cout: dPiu(z) } };
+  S.multi = null; render(); drawNuovo();
+}
+async function multiBlocca(op) {
+  if (!PRZ.cfg) return toast('Un attimo, carico i calendari…');
+  const R = S.multi, oggi = todayIso(), a = R.a < oggi ? oggi : R.a, z = R.b || R.a;
+  const ps = R.p === 'entrambe' ? ['loft', 'suite'] : [R.p];
+  let r = PRZ.cfg.r; ps.forEach(p => { r = przPeriodi(r, p, a, z, op); });
+  S.multi = null;
+  await przSalva(Object.assign({}, PRZ.cfg, { r }), op === 'chiudi' ? `Bloccate ${diffDays(a, dPiu(z))} notti${ps.length > 1 ? ' (Loft e Suite)' : ''}: sito subito, Airbnb e Booking al loro prossimo aggiornamento` : 'Sbloccate: sito subito, Airbnb e Booking al loro prossimo aggiornamento');
 }
 // blocca / sblocca una notte dal calendario principale: stessa chiusura della sezione Prezzi (sito + calendario Panoramic per Airbnb e Booking)
 async function bloccaGiorno(p, d, on) {
@@ -1015,7 +1073,7 @@ function shiftMonth(d) { S.m += d; if (S.m < 0) { S.m = 11; S.y--; } if (S.m > 1
 // ---------------- Pulizie ----------------
 // Elenco pulizie: tutti i check-out da ottobre 2026 fino alla fine del mese scelto, divisi per mese (Enrico, 6/12/2026)
 const PUL_ELENCO_DAL = '2026-10-01';
-const pulElenco = r => S.data.bookings.filter(b => b.status === 'confermata' && b.checkout && b.checkout >= PUL_ELENCO_DAL && b.checkout < r.to);
+const pulElenco = r => pulTutte().filter(b => b.status === 'confermata' && b.checkout && b.checkout >= PUL_ELENCO_DAL && b.checkout < r.to);
 function viewPul() {
   const r = range();
   const all = pulElenco(r).sort((a, b) => b.checkout.localeCompare(a.checkout));
@@ -1035,23 +1093,25 @@ function viewPul() {
   const dueP = done.filter(b => !b.cleaning_paid).length, dueL = done.filter(b => !b.linen_paid).length;
   return header('Pulizie') + pushCard() + pulSituazione() + `
     <button class="card" style="width:100%;display:flex;align-items:center;gap:12px;padding:12px 14px;border:0;text-align:left;margin-top:10px" onclick="linkPulizie()">${ic('spark', 20)}<span style="flex:1"><b>Link per l'addetta pulizie</b><br><span class="small muted">Solo via Tasso / via Masuccio e i giorni di check-out, con notifiche</span></span>${ic('right', 18)}</button>
-    <p class="small muted" style="margin:10px 4px">A ogni check-out: pulizia € 20 + biancheria € 9</p>
+    <button class="multibtn" style="margin-top:10px" onclick="openPulExtra()">＋ Aggiungi pulizia a mano</button>
+    <p class="small muted" style="margin:10px 4px">A ogni check-out: pulizia € 20 + biancheria € 9 · a mano: es. un ospite senza prenotazione</p>
     <div class="chips">${chip('tutte', 'Tutte')}${chip('da', 'Da pagare')}${chip('pagate', 'Pagate')}</div>
     <div class="stack mt" style="gap:8px">${list.length ? list.map((b, i) => { const d = parse(b.checkout), fut = b.checkout > todayIso(), mese = b.checkout.slice(0, 7);
       const titolo = i === 0 || list[i - 1].checkout.slice(0, 7) !== mese ? `<h2 style="font-size:15px;margin:${i ? 14 : 4}px 4px 0;text-transform:capitalize">${MESI_BREVI[+mese.slice(5) - 1]} ${mese.slice(0, 4)} <span class="small muted" style="font-weight:600;text-transform:none">· ${list.filter(x => x.checkout.startsWith(mese)).length}</span></h2>` : '';
       return titolo + `
       <div class="card stack" style="padding:12px;gap:10px;${fut ? 'opacity:.6' : ''}">
         <div class="row"><div class="datebox"><span>${GG[d.getUTCDay()]}</span><b>${d.getUTCDate()}</b></div>
-          <div style="flex:1;min-width:0"><div class="t" style="font-weight:700">${PROP[b.property]}</div><div class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b.guest_name || 'Ospite')} · ${isManual(b) ? 'Manuale' : CANALE[b.source]} · ${eur0(clean(b))}</div></div>
+          <div style="flex:1;min-width:0"><div class="t" style="font-weight:700">${PROP[b.property]}</div><div class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b.guest_name || 'Ospite')} · ${b.extra ? 'Pulizia a mano' : isManual(b) ? 'Manuale' : CANALE[b.source]} · ${eur0(clean(b))}</div></div>
+          ${b.extra ? `<button class="iconbtn" style="width:34px;height:34px;flex-shrink:0" aria-label="Modifica pulizia a mano" onclick="openPulExtra('${b.id}')">${ic('right', 16)}</button>` : ''}
           ${fut ? '<span class="prev">Prevista</span>' : ''}</div>
-        ${fut ? '' : `<div class="flags">${flag(b, 'cleaning_paid', 'Pulizia', pul)}${flag(b, 'linen_paid', 'Biancheria', lin)}</div>`}
+        ${fut ? '' : `<div class="flags">${flag(b, 'cleaning_paid', 'Pulizia', pul)}${lin(b) ? flag(b, 'linen_paid', 'Biancheria', lin) : ''}</div>`}
       </div>`; }).join('') : `<div class="empty">Nessun check-out da ottobre 2026</div>`}</div>
     ${dueP ? `<button class="btn green mt" onclick="payAll('cleaning_paid')">${ic('check', 18, 2.6)} Segna tutte le pulizie pagate (${dueP})</button>` : ''}
     ${dueL ? `<button class="btn green mt" onclick="payAll('linen_paid')">${ic('check', 18, 2.6)} Segna tutta la biancheria pagata (${dueL})</button>` : ''}`;
 }
 // In alto: quanto resta da pagare in TUTTO (tutti i mesi), diviso pulizie / biancheria. Toccandolo: andamento mese per mese.
 const PUL_DAL = '2025-09-01';   // storico pulizie/biancheria considerato da settembre 2025 (scelta di Enrico)
-function pulFatte() { return S.data.bookings.filter(b => b.status === 'confermata' && b.checkout && b.checkout >= PUL_DAL && b.checkout <= todayIso()); }
+function pulFatte() { return pulTutte().filter(b => b.status === 'confermata' && b.checkout && b.checkout >= PUL_DAL && b.checkout <= todayIso()); }
 function pulSituazione() {
   const done = pulFatte(), dP = done.filter(b => !b.cleaning_paid), dL = done.filter(b => !b.linen_paid);
   const sP = dP.reduce((s, b) => s + pul(b), 0), sL = dL.reduce((s, b) => s + lin(b), 0);
@@ -1079,21 +1139,70 @@ function apriAndamentoPul() {
         ${riga('Pulizie', m.pP, m.pD)}${riga('Biancheria', m.lP, m.lD)}</div>`; }).join('') || '<div class="empty">Nessun check-out ancora</div>'}</div>`;
   sheet(sheetHead('Pulizie e biancheria') + html, true);
 }
+// segna pagate: prenotazioni → bookings, pulizie a mano → pulizie_manuali
+async function pulSegna(lista, key, v) {
+  const idB = lista.filter(b => !b.extra).map(b => b.id), idX = lista.filter(b => b.extra).map(b => b.id);
+  for (const [tab, ids, arr] of [['bookings', idB, S.data.bookings], ['pulizie_manuali', idX, S.data.pulx || []]]) {
+    if (!ids.length) continue;
+    const { error } = await sb.from(tab).update({ [key]: v }).in('id', ids);
+    if (error) { toast('Non salvato: ' + error.message); return false; }
+    arr.forEach(b => { if (ids.includes(b.id)) b[key] = v; });
+  }
+  return true;
+}
 async function payAllTutto(key) {
-  const ids = pulFatte().filter(b => !b[key]).map(b => b.id);
+  const lista = pulFatte().filter(b => !b[key]), ids = lista.map(b => b.id);
   if (!ids.length) return;
-  const { error } = await sb.from('bookings').update({ [key]: true }).in('id', ids);
-  if (error) return toast('Non salvato: ' + error.message);
-  S.data.bookings.forEach(b => { if (ids.includes(b.id)) b[key] = true; });
-  for (const b of S.data.bookings.filter(x => ids.includes(x.id))) await papaDaPulizia(b, true, key);   // anche nelle Spese papà (pulizia o biancheria)
+  if (!await pulSegna(lista, key, true)) return;
+  for (const b of lista) { b[key] = true; await papaDaPulizia(b, true, key); }   // anche nelle Spese papà (pulizia o biancheria)
   toast(ids.length + (key === 'linen_paid' ? ' biancherie' : ' pulizie') + ' segnate come pagate'); render(); apriAndamentoPul();
 }
 async function togglePaid(id, key) {
-  const b = S.data.bookings.find(x => x.id === id); const v = !b[key];
-  b[key] = v; render();
-  const { error } = await sb.from('bookings').update({ [key]: v }).eq('id', id);
-  if (error) { b[key] = !v; render(); toast('Non salvato: ' + error.message); return; }
+  const b = pulTutte().find(x => x.id === id); const v = !b[key];
+  if (!await pulSegna([b], key, v)) return render();
+  b[key] = v;
   await papaDaPulizia(b, v, key); render();   // pulizia e biancheria pagate → Spese papà
+}
+// ---- Pulizia a mano: aggiungi / modifica / elimina ----
+let PX = {};
+function openPulExtra(id) {
+  const x = id ? (S.data.pulx || []).find(p => p.id === id) : null;
+  PX = { id: id || null, prop: x ? x.property : 'loft', lin: x ? +x.linen_cost > 0 : true };
+  drawPulExtra(x);
+}
+function drawPulExtra(x) {
+  const keep = (k, d) => { const el = $('#' + k); return el ? el.value : d; };
+  const data = keep('px_d', x ? x.data : todayIso()), nota = keep('px_n', x ? x.nota || '' : ''), imp = keep('px_a', String(x ? +x.cleaning_cost : 20).replace('.', ','));
+  sheet(sheetHead(PX.id ? 'Pulizia a mano' : 'Aggiungi pulizia') + `<div class="stack" style="gap:16px">
+    <div class="field">Struttura<div class="seg">${['loft', 'suite'].map(p => `<button aria-pressed="${PX.prop === p}" onclick="PX.prop='${p}';drawPulExtra()">${PROP[p]}</button>`).join('')}</div></div>
+    <div class="grid2"><label class="field">Giorno della pulizia<input id="px_d" type="date" value="${data}"></label>
+      <label class="field">Pulizia<div class="money"><span>€</span><input id="px_a" inputmode="decimal" value="${esc(imp)}"></div></label></div>
+    <label class="field">Nota <span class="muted" style="font-weight:500">(es. nome dell'ospite, solo per te)</span><input id="px_n" value="${esc(nota)}" placeholder="facoltativa" autocomplete="off"></label>
+    <label class="check"><input type="checkbox" id="px_l" ${PX.lin ? 'checked' : ''} onchange="PX.lin=this.checked"><span style="flex:1">Con biancheria · € 9</span></label>
+    <p class="small muted" style="margin:0">La vede anche l'addetta (via Tasso / via Masuccio, senza nota) con la notifica. Segnata pagata → va nelle spese da dare a papà.</p>
+    <button class="btn" onclick="salvaPulExtra()">Salva</button>
+    ${PX.id ? `<button class="btn ghost" style="color:var(--red-d)" onclick="eliminaPulExtra()">Elimina pulizia</button>` : ''}</div>`);
+}
+async function salvaPulExtra() {
+  const d = $('#px_d').value, a = num($('#px_a').value);
+  if (!d) return toast('Scegli il giorno');
+  if (!(a >= 0)) return toast('Importo non valido');
+  const row = { property: PX.prop, data: d, nota: $('#px_n').value.trim() || null, cleaning_cost: a, linen_cost: PX.lin ? 9 : 0 };
+  const q = PX.id ? sb.from('pulizie_manuali').update(row).eq('id', PX.id).select() : sb.from('pulizie_manuali').insert(row).select();
+  const { data, error } = await q;
+  if (error) return toast('Non salvata: ' + error.message);
+  S.data.pulx = (S.data.pulx || []).filter(p => p.id !== (data[0] || {}).id).concat(data);
+  closeSheet(); toast(PX.id ? 'Pulizia aggiornata' : 'Pulizia aggiunta · l\'addetta riceve l\'avviso'); render();
+}
+async function eliminaPulExtra() {
+  const x = (S.data.pulx || []).find(p => p.id === PX.id);
+  if (!x || !confirm('Eliminare questa pulizia?')) return;
+  if (papaList().some(e => (e.src === 'pulizia:' + x.id || e.src === 'biancheria:' + x.id) && e.paid_at)) return toast('Già saldata a papà: non si può eliminare');
+  const b = pulExtra().find(p => p.id === x.id);
+  await papaDaPulizia(b, false, 'cleaning_paid'); await papaDaPulizia(b, false, 'linen_paid');
+  const { error } = await sb.from('pulizie_manuali').delete().eq('id', x.id);
+  if (error) return toast('Non eliminata: ' + error.message);
+  S.data.pulx = S.data.pulx.filter(p => p.id !== x.id); closeSheet(); toast('Pulizia eliminata'); render();
 }
 // Pulizia o biancheria (lavanderia) segnata pagata = l'ha pagata papà: l'importo va da solo nel debito con papà (Spese papà, tipo pulizie, mai nel bilancio).
 // Tolta la spunta → la riga sparisce, se non è già stata saldata a papà. Dalla nuova addetta in poi (Enrico, 6/12/2026).
@@ -1103,7 +1212,7 @@ async function papaDaPulizia(b, on, key = 'cleaning_paid') {
   if (key !== 'cleaning_paid' && key !== 'linen_paid') return;
   const bi = key === 'linen_paid', src = (bi ? 'biancheria:' : 'pulizia:') + b.id, ex = papaList().find(e => e.src === src);
   if (on && !ex) {
-    const row = { date: b.checkout, descr: (bi ? 'Biancheria ' : 'Pulizia ') + (b.property === 'loft' ? 'via Tasso' : 'via Masuccio') + ' ' + b.checkout.slice(8, 10) + '/' + b.checkout.slice(5, 7),
+    const row = { date: b.checkout, descr: (bi ? 'Biancheria ' : 'Pulizia ') + (b.extra ? 'extra ' : '') + (b.property === 'loft' ? 'via Tasso' : 'via Masuccio') + ' ' + b.checkout.slice(8, 10) + '/' + b.checkout.slice(5, 7),
       amount: bi ? lin(b) : pul(b), property: b.property, kind: 'pulizie', note: 'Automatica: ' + (bi ? 'biancheria' : 'pulizia') + ' segnata pagata', src };
     const { data, error } = await sb.from('papa_spese').insert(row).select();
     if (error) return toast('Spese papà non aggiornate: ' + error.message);
@@ -1115,11 +1224,9 @@ async function papaDaPulizia(b, on, key = 'cleaning_paid') {
 }
 async function payAll(key) {
   const r = range();
-  const ids = pulElenco(r).filter(b => b.checkout <= todayIso() && !b[key]).map(b => b.id);   // stesso elenco della pagina: da ottobre 2026 in poi
-  const { error } = await sb.from('bookings').update({ [key]: true }).in('id', ids);
-  if (error) return toast('Non salvato: ' + error.message);
-  S.data.bookings.forEach(b => { if (ids.includes(b.id)) b[key] = true; });
-  for (const b of S.data.bookings.filter(x => ids.includes(x.id))) await papaDaPulizia(b, true, key);   // anche nelle Spese papà (pulizia o biancheria)
+  const lista = pulElenco(r).filter(b => b.checkout <= todayIso() && !b[key]), ids = lista.map(b => b.id);   // stesso elenco della pagina: da ottobre 2026 in poi
+  if (!await pulSegna(lista, key, true)) return;
+  for (const b of lista) { b[key] = true; await papaDaPulizia(b, true, key); }   // anche nelle Spese papà (pulizia o biancheria)
   toast(ids.length + (key === 'linen_paid' ? ' biancherie' : ' pulizie') + ' segnate come pagate'); render();
 }
 
@@ -1610,9 +1717,9 @@ function drawNuovo() {
   const cats = sp ? Object.entries(CAT_SPESA).map(([k, c]) => ({ k, l: c.l, i: c.i, bg: c.bg, fg: c.fg }))
     : [{ k: 'airbnb', l: 'Prenotazione Airbnb', i: 'cal', bg: '#FFF4D0', fg: '#6B4E00' }, { k: 'booking', l: 'Prenotazione Booking', i: 'cal', bg: '#DCE8FA', fg: '#0B3F8A' }, { k: 'diretta', l: 'Prenotazione diretta', i: 'cash', bg: '#E2F3E8', fg: '#17633A' }];
   const keep = id => { const el = $('#' + id); return el ? el.value : ''; };
-  const v = { amt: keep('f_amt'), date: keep('f_date') || todayIso(), note: keep('f_note'), cin: keep('f_in') || todayIso(), cout: keep('f_out'), name: keep('f_name'), guests: keep('f_guests'), tel: keep('f_tel') };
+  const v = { amt: keep('f_amt'), date: keep('f_date') || todayIso(), note: keep('f_note'), cin: keep('f_in') || (N.pre && N.pre.cin) || todayIso(), cout: keep('f_out') || (N.pre && N.pre.cout) || '', name: keep('f_name'), guests: keep('f_guests'), tel: keep('f_tel') };
   sheet(sheetHead(sp ? 'Nuova spesa' : 'Nuova entrata') + `<div class="stack" style="gap:18px">
-    <div class="seg"><button aria-pressed="${sp}" onclick="N.tipo='spesa';N.cat='spese';N.prop=null;drawNuovo()">Spesa</button><button aria-pressed="${!sp}" onclick="N.tipo='entrata';N.cat='diretta';N.prop='loft';drawNuovo()">Entrata</button></div>
+    <div class="seg"><button aria-pressed="${sp}" onclick="N.tipo='spesa';N.cat='spese';N.prop=null;drawNuovo()">Spesa</button><button aria-pressed="${!sp}" onclick="N.tipo='entrata';N.cat='diretta';N.prop=N.prop&&N.prop!=='entrambe'?N.prop:'loft';drawNuovo()">Entrata</button></div>
     <label class="field">Importo<div class="money" style="border-color:${acc}"><span style="color:${acc}">€</span><input id="f_amt" inputmode="decimal" placeholder="0,00" value="${esc(v.amt)}"></div></label>
     <div class="field">Categoria<div class="cats" ${sp ? '' : 'style="grid-template-columns:repeat(3,1fr)"'}>${cats.map(c => `<button class="cat" aria-pressed="${N.cat === c.k}" onclick="pickCat('${c.k}')"><span class="ic" style="background:${c.bg};color:${c.fg}">${ic(c.i)}</span>${c.l}</button>`).join('')}</div></div>
     <div class="field">Struttura<div class="seg">${['loft', 'suite'].concat(sp ? ['entrambe'] : []).map(p => `<button aria-pressed="${N.prop === p}" onclick="N.prop='${p}';drawNuovo()">${p === 'entrambe' ? 'Entrambe ½' : PROP[p]}</button>`).join('')}</div></div>
@@ -1794,21 +1901,24 @@ async function przApplica(op) {
   await przModifica(PRZ.s, PRZ.sel.a, PRZ.sel.b || PRZ.sel.a, op, val);
 }
 async function przModifica(s, a, z, op, val) {
+  await przSalva(Object.assign({}, PRZ.cfg, { r: przPeriodi(PRZ.cfg.r, s, a, z, op, val) }), { p: 'Prezzo salvato · il sito è già aggiornato', base: 'Tornato al prezzo base · il sito è già aggiornato', chiudi: 'Bloccato: sito subito, Airbnb e Booking al loro prossimo aggiornamento', apri: 'Sbloccato: sito subito, Airbnb e Booking al loro prossimo aggiornamento' }[op]);
+}
+function przPeriodi(r0, s, a, z, op, val) {
   const giorni = {};
-  PRZ.cfg.r.filter(x => x.s === s).forEach(x => { for (let d = x.da; d <= x.al; d = dPiu(d)) giorni[d] = { p: x.p || 0, c: x.c ? 1 : 0 }; });
+  r0.filter(x => x.s === s).forEach(x => { for (let d = x.da; d <= x.al; d = dPiu(d)) giorni[d] = { p: x.p || 0, c: x.c ? 1 : 0 }; });
   for (let d = a; d <= z; d = dPiu(d)) {
     const g = giorni[d] || { p: 0, c: 0 };
     if (op === 'p') g.p = val; else if (op === 'base') g.p = 0; else if (op === 'chiudi') g.c = 1; else g.c = 0;
     giorni[d] = g;
   }
-  const r = PRZ.cfg.r.filter(x => x.s !== s);
+  const r = r0.filter(x => x.s !== s);
   Object.keys(giorni).sort().forEach(d => {
     const g = giorni[d]; if (!g.p && !g.c) return;
     const l = r[r.length - 1];
     if (l && l.s === s && dPiu(l.al) === d && (l.p || 0) === g.p && (l.c || 0) === g.c) l.al = d;
     else { const o = { s, da: d, al: d }; if (g.p) o.p = g.p; if (g.c) o.c = 1; r.push(o); }
   });
-  await przSalva(Object.assign({}, PRZ.cfg, { r }), { p: 'Prezzo salvato · il sito è già aggiornato', base: 'Tornato al prezzo base · il sito è già aggiornato', chiudi: 'Bloccato: sito subito, Airbnb e Booking al loro prossimo aggiornamento', apri: 'Sbloccato: sito subito, Airbnb e Booking al loro prossimo aggiornamento' }[op]);
+  return r;
 }
 async function przSalva(cfg, msg) {
   PRZ.busy = true; render();
