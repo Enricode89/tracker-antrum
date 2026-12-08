@@ -160,7 +160,7 @@ h2{margin:0;font-size:17px;font-weight:700}
 .wk .day.rng.r0 .n,.wk .day.rng.r1 .n{background:#1F5FAE;color:#fff;font-weight:800}
 .wk .lab{grid-column:1;align-self:center;font-size:9px;font-weight:800;letter-spacing:.04em;color:var(--muted);text-transform:uppercase;pointer-events:none}
 .wk .lane{grid-column:2/-1;position:relative;height:var(--lh,18px);pointer-events:none;background:rgba(18,26,33,.04);border-radius:6px}
-.wk .sg{position:absolute;top:0;bottom:0;border-radius:6px;color:#fff;font-size:10px;font-weight:800;line-height:var(--lh,18px);padding:0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 0 0 1.5px #fff}
+.wk .sg{position:absolute;top:0;bottom:0;box-sizing:border-box;border-radius:6px;color:#fff;font-size:10px;font-weight:800;line-height:var(--lh,18px);padding:0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 0 0 1.5px #fff}
 .wk .sg.cl{border-top-left-radius:0;border-bottom-left-radius:0}.wk .sg.cr{border-top-right-radius:0;border-bottom-right-radius:0}
 .wk .sg.blk{background:repeating-linear-gradient(135deg,#8A9199 0 3px,#B9BEC4 3px 6px)}
 .wk .sg.y{color:#3B2E00}
@@ -1022,7 +1022,7 @@ function viewCal(titolo = 'Calendario') {
       if (e <= ws || s >= we) return '';
       const x0 = s >= ws ? pos(s) + .5 : i0, x1 = e <= we ? pos(e) + .5 : i1 + 1;
       const w = Math.max(x1 - x0, .35), cl = s < ws ? ' cl' : '', cr = e > we ? ' cr' : '';
-      return `<span class="sg ${cls}${cl}${cr}" style="left:${(x0 / 7 * 100).toFixed(3)}%;width:calc(${(w / 7 * 100).toFixed(3)}% - 2px);${style}">${w >= 1.4 ? txt : ''}</span>`;
+      return `<span class="sg ${cls}${cl}${cr}" style="left:${(x0 / 7 * 100).toFixed(3)}%;width:calc(${(w / 7 * 100).toFixed(3)}% - ${cr ? 0 : 2}px);${style}">${w >= 1.4 ? txt : ''}</span>`;
     };
     let h = '';
     g.forEach((iso, i) => {
@@ -1063,7 +1063,7 @@ function viewCal(titolo = 'Calendario') {
     <section class="cal" style="padding-top:12px;--nl:${props.length};--lab:${props.length === 2 ? '34px' : '0px'};--lh:${props.length === 2 ? '18px' : '22px'}">
     <div class="mnav"><button class="mb" aria-label="Mese precedente" onclick="shiftMonth(-1)">${ic('left', 18)}</button>
       <div class="tre">${[-1, 0, 1].map(k => { const mm = (m + k + 12) % 12, yy = y + (m + k < 0 ? -1 : m + k > 11 ? 1 : 0);
-        return `<button class="mm${k ? '' : ' on'}" ${k ? `onclick="shiftMonth(${k})"` : 'aria-current="true"'}>${k ? MESI[mm].slice(0, 3) : MESI[mm]}<small>${yy}</small></button>`; }).join('')}</div>
+        return `<button class="mm${k ? '' : ' on'}" ${k ? `onclick="shiftMonth(${k})"` : 'aria-current="true"'}>${MESI[mm].slice(0, 3)}<small>${yy}</small></button>`; }).join('')}</div>
       <button class="mb" aria-label="Mese successivo" onclick="shiftMonth(1)">${ic('right', 18)}</button></div>
     ${qui ? '' : `<button class="oggi" style="margin:-4px auto 10px" onclick="S.y=${ora.getFullYear()};S.m=${ora.getMonth()};S.calDay=todayIso();render()">↩ Torna a oggi</button>`}
     <div class="seg" style="margin-bottom:12px">${seg('entrambe', 'Entrambe')}${seg('loft', 'Loft')}${seg('suite', 'Suite')}</div>
