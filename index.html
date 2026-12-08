@@ -20,7 +20,7 @@
   --green:#1E7A45; --green-d:#17633A; --green-t:#E2F3E8;
   --red:#C2362B; --red-d:#A8321F; --red-t:#FBE6E3;
   --amber-t:#FFF4D8; --amber-d:#4D3400;
-  --airbnb:#F2B300; --booking:#1F6FD1; --manual:#1E8A4C;
+  --airbnb:#FF385C; --booking:#003B95; --manual:#1E8A4C;
   --r-lg:22px; --r-md:16px; --r-sm:12px;
   --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
 }
@@ -40,9 +40,21 @@ h2{margin:0;font-size:17px;font-weight:700}
 .row{display:flex;align-items:center;gap:12px}
 .between{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .card{background:var(--card);border-radius:var(--r-lg);padding:18px}
-.ckstr{display:flex;align-items:center;gap:8px;width:100%;margin-top:12px;padding:10px 8px 10px 12px;border:0;border-radius:16px;background:var(--card);color:var(--ink);font:inherit;font-size:14px;text-align:left}
+.ckstr{display:flex;align-items:center;gap:10px;width:100%;margin-top:4px;padding:10px 10px 10px 10px;border:0;border-radius:16px;background:var(--card);color:var(--ink);font:inherit;font-size:14px;text-align:left}
+.ckstr .ico{width:36px;height:36px;border-radius:11px;background:#EEF3F8;color:#1F5FAE;display:grid;place-items:center;flex-shrink:0}
+.ckstr .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.ckstr .tx b{font-size:15px}
+.mnav{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 10px}
+.mnav .mb{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;color:var(--ink);flex-shrink:0}
+.mnav .mt0{flex:1;text-align:center;font-size:18px;font-weight:800;letter-spacing:-.01em}
+.mnav .tre{flex:1;display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:6px;min-width:0}
+.mnav .mm{height:44px;border:0;border-radius:12px;background:#F1F2EE;color:var(--muted);font:inherit;font-weight:700;font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.mnav .mm small{font-size:10px;font-weight:600;opacity:.8}
+.mnav .mm.on{background:var(--ink);color:#fff;font-size:16px;font-weight:800}
+.oggi{border:0;background:none;color:#1F5FAE;font-weight:700;font-size:13px;padding:4px 8px;display:block;margin:2px auto 0}
+.hsec{font-size:12px;font-weight:800;letter-spacing:.06em;color:var(--muted);text-transform:uppercase;margin:18px 4px 8px}
 .ckstr.urg{box-shadow:inset 0 0 0 2px var(--red)}
-.ckchips{flex:1;min-width:0;display:flex;gap:4px;justify-content:flex-end}
+.ckchips{min-width:0;display:flex;gap:4px;flex-wrap:wrap}
 .ckchip{white-space:nowrap;font-size:12px;font-weight:700;padding:4px 7px;border-radius:99px}
 .ckchip.a{background:var(--amber-t);color:var(--amber-d)}.ckchip.r{background:var(--red-t);color:var(--red-d)}
 .ckchip.g{background:#EEF0EC;color:#4A5157}.ckchip.v{background:var(--green-t);color:var(--green-d)}
@@ -136,8 +148,25 @@ h2{margin:0;font-size:17px;font-weight:700}
 .cell.rng.r0 .n,.cell.rng.r1 .n{background:#1F5FAE;color:#fff;font-weight:800}
 .multibtn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:10px;height:40px;border-radius:12px;border:1px dashed #9DB6D6;background:#F3F7FC;color:#1F5FAE;font-weight:700;font-size:14px}
 .multibtn[aria-pressed="true"]{border-style:solid;background:#1F5FAE;color:#fff}
-.cell .b{display:block;height:9px;margin:0 3px;border-radius:6px;background:#EEF0EC}
-.cell .b.big{height:22px;background:transparent}
+/* calendario a settimane (8/12/2026): numeri + una corsia per struttura con barre continue check-in → check-out */
+.wk{display:grid;grid-template-columns:var(--lab,0px) repeat(7,minmax(0,1fr));grid-template-rows:32px repeat(var(--nl,2),var(--lh,18px));row-gap:4px;padding:2px 0 8px;border-top:1px solid var(--line2)}
+.wk:first-child{border-top:0}
+.wk .day{grid-row:1/-1;position:relative;border:0;background:transparent;padding:4px 0 0;display:flex;justify-content:center;align-items:flex-start;border-radius:10px;font:inherit;color:inherit;min-height:44px}
+.wk .day .n{width:28px;height:28px;line-height:28px;border-radius:999px;font-size:14px;font-weight:600;text-align:center}
+.wk .day.past .n{color:#9AA1A8;font-weight:500}
+.wk .day.today .n{box-shadow:inset 0 0 0 2px var(--ink)}
+.wk .day.sel .n{background:var(--ink);color:#fff;font-weight:800}
+.wk .day.rng{background:#E6EEF8;border-radius:0}.wk .day.rng.r0{border-radius:10px 0 0 10px}.wk .day.rng.r1{border-radius:0 10px 10px 0}.wk .day.rng.r0.r1{border-radius:10px}
+.wk .day.rng.r0 .n,.wk .day.rng.r1 .n{background:#1F5FAE;color:#fff;font-weight:800}
+.wk .lab{grid-column:1;align-self:center;font-size:9px;font-weight:800;letter-spacing:.04em;color:var(--muted);text-transform:uppercase;pointer-events:none}
+.wk .lane{grid-column:2/-1;position:relative;height:var(--lh,18px);pointer-events:none;background:rgba(18,26,33,.04);border-radius:6px}
+.wk .sg{position:absolute;top:0;bottom:0;border-radius:6px;color:#fff;font-size:10px;font-weight:800;line-height:var(--lh,18px);padding:0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 0 0 1.5px #fff}
+.wk .sg.cl{border-top-left-radius:0;border-bottom-left-radius:0}.wk .sg.cr{border-top-right-radius:0;border-bottom-right-radius:0}
+.wk .sg.blk{background:repeating-linear-gradient(135deg,#8A9199 0 3px,#B9BEC4 3px 6px)}
+.wk .sg.y{color:#3B2E00}
+.wk .num{grid-row:1;height:32px}
+.calleg{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin:10px 0 0;font-size:12px;color:var(--muted)}
+.calleg span{display:inline-flex;align-items:center;gap:5px}.calleg i{display:inline-block;width:14px;height:8px;border-radius:3px}
 
 .przbase{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;border:0;font:inherit;color:inherit;margin-top:14px}
 .pcell{display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px 0 5px;min-height:56px;border:0;background:transparent;border-radius:12px;font:inherit;color:inherit}
@@ -285,7 +314,7 @@ const CAT_SPESA = {
   tassa_soggiorno:{ l: 'Tassa di soggiorno', i: 'bank',  bg: '#EDEAE4', fg: '#5B4E3A' },
   extra:          { l: 'Extra',            i: 'card',    bg: '#E3EEF9', fg: '#24578F' },
 };
-const CH_COL = { airbnb: '#F2B300', booking: '#1F6FD1', diretta: '#1E8A4C' };
+const CH_COL = { airbnb: '#FF385C', booking: '#003B95', diretta: '#1E8A4C' };   // come le icone delle app (8/12/2026)
 const CH_TINT = { airbnb: ['#FFF4D0', '#6B4E00'], booking: ['#DCE8FA', '#0B3F8A'], diretta: ['#E2F3E8', '#17633A'] };
 
 // =====================================================================
@@ -552,7 +581,8 @@ function viewBilancio() {
 // Home: sotto il titolo una sola riga con la situazione dei check-in; la lista completa si apre toccandola
 function viewHome() {
   const c = viewCal('Home'), i = c.indexOf('</header>');
-  return i < 0 ? ckStriscia() + c + avvisoValidare() : c.slice(0, i + 9) + ckStriscia() + c.slice(i + 9) + avvisoValidare();
+  const da = ckStriscia() + avvisoValidare();
+  return i < 0 ? da + c : c.slice(0, i + 9) + da + c.slice(i + 9);
 }
 function ckStriscia() {
   const all = ckLista(), n = s => all.filter(b => ckStato(b) === s).length;
@@ -560,7 +590,7 @@ function ckStriscia() {
   const chip = (v, l, cls) => v ? `<span class="ckchip ${cls}">${v} ${l}</span>` : '';
   const parti = chip(inv, 'da inviare', urg ? 'r' : 'a') + chip(att, 'in attesa', 'g') + chip(ok, ok === 1 ? 'inviato' : 'inviati', 'v');
   return `<button class="ckstr${urg ? ' urg' : ''}" onclick="apriCk()" aria-label="Check-in ospiti: ${inv} da inviare, ${att} in attesa, ${ok} inviati">
-    <b>Check-in</b><span class="ckchips">${parti || '<span class="ckchip v">tutto in ordine ✓</span>'}</span>${ic('right', 18)}</button>`;
+    <span class="ico">${ic('check', 18)}</span><span class="tx"><b>Check-in ospiti</b><span class="ckchips">${parti || '<span class="ckchip v">tutto in ordine ✓</span>'}</span></span>${ic('right', 18)}</button>`;
 }
 function apriCk(f) {
   if (f) S.ckFilter = f;
@@ -587,7 +617,7 @@ async function caricaSinfonia() {
 function avvisoValidare() {
   const v = daValidare();
   if (!v.length) return '';
-  return `<button class="alert val mt" onclick="go('mov');S.movFilter='completare';render()">${ic('alert')}<span style="flex:1"><b>${v.length} import${v.length > 1 ? 'i' : 'o'} Booking da validare</b> · stimat${v.length > 1 ? 'i' : 'o'} ${STIMA_NOTTE_BOOKING} € a notte, controlla su Pulse</span><b>Apri</b></button>`;
+  return `<button class="alert val" style="margin-top:8px" onclick="go('mov');S.movFilter='completare';render()">${ic('alert')}<span style="flex:1"><b>${v.length} import${v.length > 1 ? 'i' : 'o'} Booking da validare</b> · stimat${v.length > 1 ? 'i' : 'o'} ${STIMA_NOTTE_BOOKING} € a notte, controlla su Pulse</span><b>Apri</b></button>`;
 }
 
 function annualBars() {
@@ -752,7 +782,7 @@ function viewPer() {
   </section>`;
   html += `<section class="grid2 mt">
     <div class="card" style="padding:16px"><h2 style="font-size:15px;margin-bottom:6px">Entrate</h2>
-      ${line('Airbnb', tot.air, '#F2B300')}${line('Booking', tot.book, '#1F6FD1')}${line('Dirette', tot.dir, '#1E8A4C')}
+      ${line('Airbnb', tot.air, CH_COL.airbnb)}${line('Booking', tot.book, CH_COL.booking)}${line('Dirette', tot.dir, '#1E8A4C')}
       <div class="ln sep" style="padding:8px 0 0;font-size:13px"><span>Notti</span><b style="color:var(--ink)">${tot.notti}</b></div>
       <div class="ln" style="padding:4px 0 0;font-size:13px"><span>Prenotazioni</span><b style="color:var(--ink)">${tot.pren}</b></div></div>
     <div class="card" style="padding:16px"><h2 style="font-size:15px;margin-bottom:6px">Uscite</h2>
@@ -973,13 +1003,40 @@ function viewCal(titolo = 'Calendario') {
     const l = start || dw === 1, rr = end || dw === 0;
     return `background:${colorOf(b)};margin-left:${start ? 4 : 0}px;margin-right:${end ? 4 : 0}px;border-radius:${l ? 6 : 0}px ${rr ? 6 : 0}px ${rr ? 6 : 0}px ${l ? 6 : 0}px`;
   };
-  let cells = '';
-  for (let i = 0; i < lead; i++) cells += '<span></span>';
-  for (let d = 1; d <= dim; d++) {
-    const iso = isoOf(y, m, d);
-    const R = S.multi, inR = R && R.a && iso >= R.a && iso <= (R.b || R.a);
-    cells += `<button class="cell ${!R && iso === S.calDay ? 'sel' : ''} ${iso === todayIso() ? 'today' : ''}${inR ? ' rng' : ''}${inR && iso === R.a ? ' r0' : ''}${inR && iso === (R.b || R.a) ? ' r1' : ''}" aria-label="${d} ${MESI[m]}" onclick="${R ? `multiTocca('${iso}')` : `S.calDay='${iso}';render()`}">
-      <span class="n">${d}</span>${props.map(p => `<span class="b ${props.length === 1 ? 'big' : ''}" style="${barStyle(p, iso, props.length === 1)}"></span>`).join('')}</button>`;
+  // settimane: riga dei numeri + una corsia per struttura; barre da metà giorno di check-in a metà giorno di check-out
+  const oggiC = todayIso(), R = S.multi, due = props.length === 2;
+  const giorni = []; for (let i = 0; i < lead; i++) giorni.push(null); for (let d = 1; d <= dim; d++) giorni.push(isoOf(y, m, d));
+  while (giorni.length % 7) giorni.push(null);
+  const nome = b => esc(((b.guest_name || 'Ospite').trim().split(/\s+/)[0]) || 'Ospite');
+  const blocchi = p => { const out = []; let cur = null;          // notti chiuse (da te o sui portali) unite in periodi
+    for (let d = first; d < r0to; d = addDays(d, 1)) { const k = blk(p, d); if (k && cur && cur.k === k && cur.e === d) cur.e = addDays(d, 1); else if (k) out.push(cur = { s: d, e: addDays(d, 1), k }); else cur = null; }
+    return out; };
+  const r0to = m === 11 ? `${y + 1}-01-01` : isoOf(y, m + 1, 1);
+  const blkP = {}; props.forEach(p => { blkP[p] = PRZ.cfg ? blocchi(p) : []; });
+  let weeks = '';
+  for (let w = 0; w < giorni.length / 7; w++) {
+    const g = giorni.slice(w * 7, w * 7 + 7), vi = g.map((x, i) => x ? i : -1).filter(i => i >= 0), i0 = vi[0], i1 = vi[vi.length - 1];
+    const ws = g[i0], we = addDays(g[i1], 1);                        // primo giorno e giorno dopo l'ultimo (del mese) in questa riga
+    const pos = d => i0 + diffDays(ws, d);                            // colonna (anche fuori riga)
+    const seg = (s, e, cls, style, txt) => {                          // s = arrivo, e = partenza: notti s..e-1
+      if (e <= ws || s >= we) return '';
+      const x0 = s >= ws ? pos(s) + .5 : i0, x1 = e <= we ? pos(e) + .5 : i1 + 1;
+      const w = Math.max(x1 - x0, .35), cl = s < ws ? ' cl' : '', cr = e > we ? ' cr' : '';
+      return `<span class="sg ${cls}${cl}${cr}" style="left:${(x0 / 7 * 100).toFixed(3)}%;width:calc(${(w / 7 * 100).toFixed(3)}% - 2px);${style}">${w >= 1.4 ? txt : ''}</span>`;
+    };
+    let h = '';
+    g.forEach((iso, i) => {
+      if (!iso) { h += `<span style="grid-column:${i + 2};grid-row:1/-1"></span>`; return; }
+      const inR = R && R.a && iso >= R.a && iso <= (R.b || R.a);
+      h += `<button class="day${iso < oggiC ? ' past' : ''}${iso === oggiC ? ' today' : ''}${!R && iso === S.calDay ? ' sel' : ''}${inR ? ' rng' : ''}${inR && iso === R.a ? ' r0' : ''}${inR && iso === (R.b || R.a) ? ' r1' : ''}" style="grid-column:${i + 2}" aria-label="${+iso.slice(8)} ${MESI[m]}" onclick="${R ? `multiTocca('${iso}')` : `S.calDay='${iso}';render()`}"><span class="n">${+iso.slice(8)}</span></button>`;
+    });
+    props.forEach((p, k) => {
+      let sgs = conf.filter(b => b.property === p && b.checkin < we && b.checkout > ws)
+        .map(b => seg(b.checkin, b.checkout, '', `background:${colorOf(b)}`, nome(b))).join('');
+      sgs += blkP[p].map(x => seg(x.s, x.e, 'blk', '', '')).join('');
+      h += (due ? `<span class="lab" style="grid-row:${k + 2}">${p === 'loft' ? 'Loft' : 'Suite'}</span>` : '') + `<div class="lane" style="grid-row:${k + 2}">${sgs}</div>`;
+    });
+    weeks += `<div class="wk">${h}</div>`;
   }
   const seg = (k, l) => `<button aria-pressed="${S.calProp === k}" onclick="S.calProp='${k}';render()">${l}</button>`;
   const r = { from: first, to: m === 11 ? `${y + 1}-01-01` : isoOf(y, m + 1, 1) };
@@ -999,17 +1056,23 @@ function viewCal(titolo = 'Calendario') {
         ${!fut || k === 'ota' || !PRZ.cfg ? '' : k === 'te' ? `<button style="${bt}" onclick="bloccaGiorno('${p}','${day}',0)">Sblocca</button>` : `<button style="${bt}" onclick="bloccaGiorno('${p}','${day}',1)">${ic('lock', 14)} Blocca</button>`}</div>`;
     }
   });
-  return `<header class="top"><div class="between"><div><div class="brand">Antrum Loft &amp; Suite</div><h1>${titolo}</h1></div>
-    <div class="row" style="gap:2px">${titolo === 'Home' ? `<button class="iconbtn" style="margin-right:2px" aria-label="Aggiorna dati" onclick="refresh()">${ic('repeat', 18)}</button>` : ''}<button class="iconbtn" style="border:0;background:none;width:34px" aria-label="Mese precedente" onclick="shiftMonth(-1)">${ic('left', 18)}</button>
-    <b style="font-size:15px;min-width:${titolo === 'Home' ? 0 : 110}px;text-align:center;white-space:nowrap">${titolo === 'Home' ? MESI[m].slice(0, 3) : MESI[m]} ${y}</b>
-    <button class="iconbtn" style="border:0;background:none;width:34px" aria-label="Mese successivo" onclick="shiftMonth(1)">${ic('right', 18)}</button></div></div>
-    <div class="seg">${seg('entrambe', 'Entrambe')}${seg('loft', 'Loft')}${seg('suite', 'Suite')}</div></header>
-    <section class="cal"><div class="dow"><span>LUN</span><span>MAR</span><span>MER</span><span>GIO</span><span>VEN</span><span>SAB</span><span>DOM</span></div>
-    <div class="grid">${cells}</div>
-    <p class="small muted" style="text-align:center;margin:8px 0 0">${props.length === 2 ? 'Barra sopra: Loft · barra sotto: Suite · ' : ''}<span style="display:inline-block;width:14px;height:8px;border-radius:3px;vertical-align:0;background:repeating-linear-gradient(135deg,#8A9199 0 3px,#B9BEC4 3px 6px)"></span> bloccato</p>
+  const ora = new Date(), qui = ora.getFullYear() === y && ora.getMonth() === m;
+  return `<header class="top" style="padding-bottom:8px"><div class="between"><div><div class="brand">Antrum Loft &amp; Suite</div><h1>${titolo}</h1></div>
+    <button class="iconbtn" aria-label="Aggiorna dati" onclick="refresh()">${ic('repeat', 18)}</button></div></header>
+    <div class="hsec">Calendario</div>
+    <section class="cal" style="padding-top:12px;--nl:${props.length};--lab:${props.length === 2 ? '34px' : '0px'};--lh:${props.length === 2 ? '18px' : '22px'}">
+    <div class="mnav"><button class="mb" aria-label="Mese precedente" onclick="shiftMonth(-1)">${ic('left', 18)}</button>
+      <div class="tre">${[-1, 0, 1].map(k => { const mm = (m + k + 12) % 12, yy = y + (m + k < 0 ? -1 : m + k > 11 ? 1 : 0);
+        return `<button class="mm${k ? '' : ' on'}" ${k ? `onclick="shiftMonth(${k})"` : 'aria-current="true"'}>${k ? MESI[mm].slice(0, 3) : MESI[mm]}<small>${yy}</small></button>`; }).join('')}</div>
+      <button class="mb" aria-label="Mese successivo" onclick="shiftMonth(1)">${ic('right', 18)}</button></div>
+    ${qui ? '' : `<button class="oggi" style="margin:-4px auto 10px" onclick="S.y=${ora.getFullYear()};S.m=${ora.getMonth()};S.calDay=todayIso();render()">↩ Torna a oggi</button>`}
+    <div class="seg" style="margin-bottom:12px">${seg('entrambe', 'Entrambe')}${seg('loft', 'Loft')}${seg('suite', 'Suite')}</div>
+    <div class="wk" style="border:0;padding:0 0 4px;grid-template-rows:auto"><span></span>${['LUN', 'MAR', 'MER', 'GIO', 'VEN', 'SAB', 'DOM'].map(x => `<span style="text-align:center;font-size:11px;font-weight:700;color:var(--muted)">${x}</span>`).join('')}</div>
+    ${weeks}
+    <div class="calleg">${['airbnb', 'booking', 'diretta'].map(k => `<span><i style="background:${CH_COL[k]}"></i>${k === 'diretta' ? 'Manuali' : CANALE[k]}</span>`).join('')}<span><i style="background:repeating-linear-gradient(135deg,#8A9199 0 3px,#B9BEC4 3px 6px)"></i>Bloccato</span></div>
     <button class="multibtn" aria-pressed="${!!S.multi}" onclick="multiToggle()">${S.multi ? '✕ Chiudi selezione' : '☐ Seleziona più giorni'}</button></section>
-    <div class="minis mt">${['airbnb', 'booking', 'diretta'].map(k => `<div class="mini" style="background:#fff;flex-direction:row;align-items:center;gap:8px"><span class="sw" style="width:12px;height:12px;border-radius:4px;background:${CH_COL[k]}"></span><span style="font-size:12px;color:var(--ink)">${k === 'diretta' ? 'Manuali' : CANALE[k]} <span class="muted">${nightsBy[k]}</span></span></div>`).join('')}</div>
-    <p class="small muted" style="margin:6px 4px 0">Notti nel mese per canale</p>
+    <div class="card mt" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px"><span class="small muted" style="font-weight:700">Notti a ${MESI[m].toLowerCase()}</span>
+      <span style="display:flex;gap:12px;font-size:13px;font-weight:700">${['airbnb', 'booking', 'diretta'].map(k => `<span style="display:inline-flex;align-items:center;gap:5px"><i style="width:10px;height:10px;border-radius:3px;background:${CH_COL[k]}"></i>${nightsBy[k]}</span>`).join('')}<span style="color:var(--muted)">= ${nightsBy.airbnb + nightsBy.booking + nightsBy.diretta}</span></span></div>
     ${S.multi ? multiPannello(props) : `<section class="mt2 stack" style="gap:10px"><h2 style="font-size:18px">${GG_L[dowOf(day)]} ${dLabel(day)}</h2><div class="list">${det}</div></section>`}`;
 }
 // ---- Selezione di più giorni (8/12/2026): tocca il primo e l'ultimo giorno → prenotazione o blocco in una volta ----
