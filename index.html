@@ -160,7 +160,7 @@ h2{margin:0;font-size:17px;font-weight:700}
 .wk .day.rng.r0 .n,.wk .day.rng.r1 .n{background:#1F5FAE;color:#fff;font-weight:800}
 .wk .lab{grid-column:1;align-self:center;font-size:9px;font-weight:800;letter-spacing:.04em;color:var(--muted);text-transform:uppercase;pointer-events:none}
 .wk .lane{grid-column:2/-1;position:relative;height:var(--lh,18px);pointer-events:none;background:rgba(18,26,33,.04);border-radius:6px}
-.wk .sg{position:absolute;top:0;bottom:0;box-sizing:border-box;border-radius:6px;color:#fff;font-size:10px;font-weight:800;line-height:var(--lh,18px);padding:0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 0 0 1.5px #fff}
+.wk .sg{position:absolute;top:0;bottom:0;box-sizing:border-box;border-radius:6px;color:#fff;font-size:10px;font-weight:800;line-height:var(--lh,18px);padding:0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .wk .sg.cl{border-top-left-radius:0;border-bottom-left-radius:0}.wk .sg.cr{border-top-right-radius:0;border-bottom-right-radius:0}
 .wk .sg.blk{background:repeating-linear-gradient(135deg,#8A9199 0 3px,#B9BEC4 3px 6px)}
 .wk .sg.y{color:#3B2E00}
@@ -1003,7 +1003,7 @@ function viewCal(titolo = 'Calendario') {
     const l = start || dw === 1, rr = end || dw === 0;
     return `background:${colorOf(b)};margin-left:${start ? 4 : 0}px;margin-right:${end ? 4 : 0}px;border-radius:${l ? 6 : 0}px ${rr ? 6 : 0}px ${rr ? 6 : 0}px ${l ? 6 : 0}px`;
   };
-  // settimane: riga dei numeri + una corsia per struttura; barre da metà giorno di check-in a metà giorno di check-out
+  // settimane: riga dei numeri + una corsia per struttura; ogni notte occupata riempie il giorno intero (8/12/2026)
   const oggiC = todayIso(), R = S.multi, due = props.length === 2;
   const giorni = []; for (let i = 0; i < lead; i++) giorni.push(null); for (let d = 1; d <= dim; d++) giorni.push(isoOf(y, m, d));
   while (giorni.length % 7) giorni.push(null);
@@ -1018,11 +1018,11 @@ function viewCal(titolo = 'Calendario') {
     const g = giorni.slice(w * 7, w * 7 + 7), vi = g.map((x, i) => x ? i : -1).filter(i => i >= 0), i0 = vi[0], i1 = vi[vi.length - 1];
     const ws = g[i0], we = addDays(g[i1], 1);                        // primo giorno e giorno dopo l'ultimo (del mese) in questa riga
     const pos = d => i0 + diffDays(ws, d);                            // colonna (anche fuori riga)
-    const seg = (s, e, cls, style, txt) => {                          // s = arrivo, e = partenza: notti s..e-1
+    const seg = (s, e, cls, style, txt) => {                          // s = arrivo, e = partenza: ogni notte riempie il suo giorno intero (s..e-1)
       if (e <= ws || s >= we) return '';
-      const x0 = s >= ws ? pos(s) + .5 : i0, x1 = e < we ? pos(e) + .5 : i1 + 1;   // check-out nella riga dopo → arriva al bordo e continua sotto
-      const w = Math.max(x1 - x0, .35), cl = s < ws ? ' cl' : '', cr = e >= we ? ' cr' : '';
-      return `<span class="sg ${cls}${cl}${cr}" style="left:${(x0 / 7 * 100).toFixed(3)}%;width:calc(${(w / 7 * 100).toFixed(3)}% - ${cr ? 0 : 2}px);${style}">${w >= 1.4 ? txt : ''}</span>`;
+      const x0 = s >= ws ? pos(s) : i0, x1 = e <= we ? pos(e) : i1 + 1;
+      const w = x1 - x0, cl = s < ws ? ' cl' : '', cr = e > we ? ' cr' : '', gl = cl ? 0 : 1.5, gr = cr ? 0 : 1.5;
+      return `<span class="sg ${cls}${cl}${cr}" style="left:calc(${(x0 / 7 * 100).toFixed(3)}% + ${gl}px);width:calc(${(w / 7 * 100).toFixed(3)}% - ${gl + gr}px);${style}">${w >= 2 || (w >= 1 && !due) ? txt : ''}</span>`;
     };
     let h = '';
     g.forEach((iso, i) => {
