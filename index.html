@@ -1020,8 +1020,8 @@ function viewCal(titolo = 'Calendario') {
     const pos = d => i0 + diffDays(ws, d);                            // colonna (anche fuori riga)
     const seg = (s, e, cls, style, txt) => {                          // s = arrivo, e = partenza: notti s..e-1
       if (e <= ws || s >= we) return '';
-      const x0 = s >= ws ? pos(s) + .5 : i0, x1 = e <= we ? pos(e) + .5 : i1 + 1;
-      const w = Math.max(x1 - x0, .35), cl = s < ws ? ' cl' : '', cr = e > we ? ' cr' : '';
+      const x0 = s >= ws ? pos(s) + .5 : i0, x1 = e < we ? pos(e) + .5 : i1 + 1;   // check-out nella riga dopo → arriva al bordo e continua sotto
+      const w = Math.max(x1 - x0, .35), cl = s < ws ? ' cl' : '', cr = e >= we ? ' cr' : '';
       return `<span class="sg ${cls}${cl}${cr}" style="left:${(x0 / 7 * 100).toFixed(3)}%;width:calc(${(w / 7 * 100).toFixed(3)}% - ${cr ? 0 : 2}px);${style}">${w >= 1.4 ? txt : ''}</span>`;
     };
     let h = '';
