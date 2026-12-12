@@ -522,7 +522,8 @@ function viewBilancio() {
   const daPagare = pulTutte().filter(b => b.status === 'confermata' && b.checkout && b.checkout <= todayIso() && (!b.cleaning_paid || !b.linen_paid));
   let html = header('Bilancio', true) + `<section class="tiles">
     ${tile('guadagno', 'trend', '#E2F3E8', '#1E7A45', 'Guadagno netto', meur0(c.netto), 'incassato ' + meur0(c.incasso) + (c.stim ? ' · ' + meur0(c.stim) + ' stimati' : ''))}
-    ${tile('strutture', 'house', '#EEE9F8', '#5B3FA0', 'Strutture', `<span style="font-size:16px;line-height:1.35;display:block">Loft ${meur0(c.loft.netto)}<br>Suite ${meur0(c.suite.netto)}</span>`, 'entrate e uscite')}
+    <button class="tile" onclick="apriAndamentoLordo()"><div class="ic" style="background:#EEE9F8;color:#5B3FA0">${ic('house')}</div>
+      <span class="lab">Strutture · lordo</span><span class="big"><span style="font-size:16px;line-height:1.35;display:block">Loft ${meur0(c.loft.lordo)}<br>Suite ${meur0(c.suite.lordo)}</span></span><span class="sub">prenotazioni · tocca per l'andamento</span></button>
     ${tile('notti', 'moon', '#E6F0FA', '#1F5D99', 'Notti prenotate', c.notti, `${c.pren} prenotazioni · ${occ}%`)}
     <button class="tile" onclick="go('pul')"><div class="ic" style="background:#E3F2F6;color:#1C6E85">${ic('spark')}</div>
       <span class="lab">Pulizie</span><span class="big">${c.nPulizie} <span style="font-size:14px;font-weight:600;opacity:.75">nel periodo</span></span>
@@ -1194,6 +1195,96 @@ function pulSituazione() {
   return `<button class="pulsit" onclick="apriAndamentoPul()" aria-label="Ancora da pagare: pulizie ${eur0(sP)}, biancheria ${eur0(sL)}. Tocca per l'andamento mese per mese">
     <div class="between" style="margin:0 4px 8px"><b style="font-size:15px">Ancora da pagare</b><span class="small muted" style="font-weight:700">Andamento ${ic('right', 14)}</span></div>
     <div class="grid2">${tile('Pulizie', dP.length, sP)}${tile('Biancheria', dL.length, sL)}</div></button>`;
+}
+// ---- Andamento LORDO prenotazioni (11/12/2026): solo lordo (quanto pagano gli ospiti), per mese di check-in ----
+const AL = { vista: 'mese', p: 'entrambe', anno: new Date().getFullYear() };
+const AL_COL = { loft: '#6D4FD8', suite: '#E08A1E' };
+const lordoPren = b => b.status === 'confermata' ? (+(b.guest_total ?? importo(b)) || 0) : (+b.payout > 0 ? +b.payout : 0);   // cancellata con penale: conta quanto incassato
+function lordoPer() {                                   // { 'AAAA-MM': { loft, suite } }
+  const m = {};
+  S.data.bookings.forEach(b => {
+    if (!b.checkin) return; const v = lordoPren(b); if (!v) return;
+    const k = b.checkin.slice(0, 7), x = m[k] || (m[k] = { loft: 0, suite: 0 });
+    if (b.property === 'entrambe') { x.loft += v / 2; x.suite += v / 2; } else if (x[b.property] != null) x[b.property] += v;
+  });
+  return m;
+}
+const k1 = n => HIDE ? '•' : n >= 1000 ? (n / 1000).toLocaleString('it-IT', { maximumFractionDigits: n >= 10000 ? 0 : 1 }) + 'k' : String(Math.round(n));
+function svgBarre(col, serie, opt = {}) {               // col: [{lab, v:{loft,suite}, fut}] · istogramma impilato
+  const W = 340, H = 190, top = 18, bot = 24, n = col.length, gw = W / n, bw = Math.min(gw * .62, 34);
+  const tot = x => serie.reduce((s, k) => s + x.v[k], 0), max = Math.max(1, ...col.map(tot)) * 1.08;
+  let g = '';
+  [.25, .5, .75, 1].forEach(f => { const y = top + (H - top - bot) * (1 - f); g += `<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="#E7E9E4" stroke-width="1"/>`; });
+  col.forEach((x, i) => {
+    let y = H - bot; const cx = i * gw + gw / 2;
+    serie.forEach(k => { const h = x.v[k] / max * (H - top - bot); if (h > 0) { y -= h; g += `<rect x="${cx - bw / 2}" y="${y}" width="${bw}" height="${h}" rx="${h > 6 ? 4 : 1}" fill="${AL_COL[k]}" opacity="${x.fut ? .45 : 1}"/>`; } });
+    const tv = tot(x);
+    if (tv) g += `<text x="${cx}" y="${y - 5}" text-anchor="middle" font-size="${n > 8 ? 9 : 11}" font-weight="700" fill="#121A21">${k1(tv)}</text>`;
+    g += `<text x="${cx}" y="${H - 8}" text-anchor="middle" font-size="${n > 8 ? 9.5 : 11}" font-weight="${x.on ? 800 : 600}" fill="${x.on ? '#121A21' : '#7A828A'}">${x.lab}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${opt.aria || 'Istogramma lordo'}" style="display:block">${g}</svg>`;
+}
+function svgLinee(lab, linee) {                         // linee: [{nome, col, v:[...], tratt}]
+  const W = 340, H = 170, top = 14, bot = 24, l = 6, n = lab.length, sx = (W - 2 * l) / Math.max(1, n - 1);
+  const max = Math.max(1, ...linee.flatMap(x => x.v.filter(v => v != null))) * 1.1, Y = v => top + (H - top - bot) * (1 - v / max);
+  let g = '';
+  [.5, 1].forEach(f => { const y = top + (H - top - bot) * (1 - f); g += `<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="#E7E9E4"/>`; });
+  linee.forEach(x => {
+    const pts = x.v.map((v, i) => v == null ? null : [l + i * sx, Y(v)]).filter(Boolean);
+    if (pts.length > 1) g += `<polyline points="${pts.map(p => p.map(z => z.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="${x.col}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" ${x.tratt ? 'stroke-dasharray="5 4"' : ''}/>`;
+    pts.forEach(p => { g += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3" fill="#fff" stroke="${x.col}" stroke-width="2"/>`; });
+  });
+  lab.forEach((t, i) => { g += `<text x="${l + i * sx}" y="${H - 8}" text-anchor="middle" font-size="9.5" font-weight="600" fill="#7A828A">${t}</text>`; });
+  return `<svg viewBox="-4 0 ${W + 8} ${H}" width="100%" role="img" aria-label="Andamento lordo" style="display:block">${g}</svg>`;
+}
+function apriAndamentoLordo() {
+  const m = lordoPer(), ora = new Date(), meseOra = ora.getFullYear() * 12 + ora.getMonth();
+  const serie = AL.p === 'entrambe' ? ['loft', 'suite'] : [AL.p], tot = x => serie.reduce((s, k) => s + (x ? x[k] : 0), 0);
+  const anni = [...new Set(Object.keys(m).map(k => +k.slice(0, 4)))].sort();
+  if (!anni.length) anni.push(ora.getFullYear());
+  if (AL.anno < anni[0]) AL.anno = anni[0]; if (AL.anno > anni[anni.length - 1]) AL.anno = anni[anni.length - 1];
+  const pill = (k, l, cur, f) => `<button aria-pressed="${cur === k}" onclick="${f}='${k}';apriAndamentoLordo()">${l}</button>`;
+  const leg = serie.map(k => `<span style="display:inline-flex;align-items:center;gap:6px"><i style="width:12px;height:12px;border-radius:4px;background:${AL_COL[k]}"></i>${PROP[k]}</span>`).join('');
+  const box = (l, v, s) => `<div class="card" style="padding:12px 14px;flex:1;min-width:140px"><div class="small muted" style="font-weight:700">${l}</div><div style="font-size:20px;font-weight:800;margin-top:2px">${v}</div>${s ? `<div class="small" style="margin-top:2px">${s}</div>` : ''}</div>`;
+  const pct = (a, b) => !b ? '' : `<b style="color:${a >= b ? 'var(--green-d)' : 'var(--red-d)'}">${a >= b ? '▲' : '▼'} ${Math.abs(Math.round((a - b) / b * 100))}%</b>`;
+  let corpo = '';
+  if (AL.vista === 'mese') {
+    const y = AL.anno, mesi = [...Array(12)].map((_, i) => `${y}-${String(i + 1).padStart(2, '0')}`);
+    const col = mesi.map((k, i) => ({ lab: MESI[i].slice(0, 3), v: { loft: (m[k] || {}).loft || 0, suite: (m[k] || {}).suite || 0 }, fut: y * 12 + i > meseOra, on: y * 12 + i === meseOra }));
+    const totA = mesi.reduce((s, k) => s + tot(m[k]), 0), prevA = mesi.reduce((s, k) => s + tot(m[(y - 1) + k.slice(4)]), 0);
+    const finoOra = mesi.filter((k, i) => y * 12 + i <= meseOra), prevStesso = finoOra.reduce((s, k) => s + tot(m[(y - 1) + k.slice(4)]), 0), totStesso = finoOra.reduce((s, k) => s + tot(m[k]), 0);
+    const best = mesi.map((k, i) => [i, tot(m[k])]).sort((a, b) => b[1] - a[1])[0];
+    const conDati = mesi.filter(k => tot(m[k]) > 0).length;
+    corpo = `<div class="between" style="margin:2px 0 10px"><button class="iconbtn" aria-label="Anno precedente" onclick="AL.anno--;apriAndamentoLordo()" ${y <= anni[0] ? 'disabled style="opacity:.3"' : ''}>${ic('left', 18)}</button>
+        <b style="font-size:20px">${y}</b><button class="iconbtn" aria-label="Anno successivo" onclick="AL.anno++;apriAndamentoLordo()" ${y >= anni[anni.length - 1] ? 'disabled style="opacity:.3"' : ''}>${ic('right', 18)}</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${box('Lordo ' + y, meur0(totA), prevA ? `${pct(totA, prevA)} <span class="muted">sul ${y - 1} (${meur0(prevA)})</span>` : '')}
+        ${box('Media al mese', meur0(conDati ? totA / conDati : 0), best && best[1] ? `<span class="muted">Mese migliore: <b style="color:var(--ink)">${MESI[best[0]]}</b> ${meur0(best[1])}</span>` : '')}</div>
+      ${prevStesso && y === ora.getFullYear() ? `<div class="small muted" style="margin:8px 2px 0">Da gennaio a oggi: ${meur0(totStesso)} contro ${meur0(prevStesso)} nello stesso periodo del ${y - 1} ${pct(totStesso, prevStesso)}</div>` : ''}
+      <section class="card mt" style="padding:14px 12px 8px"><div class="between" style="margin:0 4px 6px"><b>Istogramma mese per mese</b><span class="small" style="display:flex;gap:10px">${leg}</span></div>
+        ${svgBarre(col, serie)}<div class="small muted" style="margin:2px 4px 6px">Barre chiare: mesi futuri (già prenotato)</div></section>
+      <section class="card mt" style="padding:14px 12px 8px"><div class="between" style="margin:0 4px 6px"><b>Andamento · ${y} e ${y - 1}</b>
+        <span class="small" style="display:flex;gap:10px"><span style="display:inline-flex;align-items:center;gap:5px"><i style="width:14px;height:3px;background:#121A21"></i>${y}</span><span style="display:inline-flex;align-items:center;gap:5px"><i style="width:14px;height:0;border-top:3px dashed #9AA1A8"></i>${y - 1}</span></span></div>
+        ${svgLinee(MESI.map(x => x.slice(0, 1)), [{ col: '#9AA1A8', tratt: true, v: mesi.map(k => tot(m[(y - 1) + k.slice(4)]) || (anni.includes(y - 1) ? 0 : null)) }, { col: '#121A21', v: mesi.map(k => tot(m[k])) }])}</section>
+      <section class="card mt" style="padding:6px 14px"><table style="width:100%;border-collapse:collapse;font-size:14px">
+        <tr class="small muted" style="text-align:right"><th style="text-align:left;padding:8px 0;font-weight:700">Mese</th>${serie.length > 1 ? '<th style="font-weight:700">Loft</th><th style="font-weight:700">Suite</th>' : ''}<th style="font-weight:700">Totale</th><th style="font-weight:700">vs ${y - 1}</th></tr>
+        ${mesi.map((k, i) => { const x = m[k] || { loft: 0, suite: 0 }, tv = tot(x), pv = tot(m[(y - 1) + k.slice(4)]);
+          return `<tr style="border-top:1px solid var(--line);text-align:right;${y * 12 + i > meseOra ? 'color:var(--muted)' : ''}"><td style="text-align:left;padding:8px 0;font-weight:700">${MESI[i]}</td>${serie.length > 1 ? `<td>${tv ? meur0(x.loft) : '–'}</td><td>${tv ? meur0(x.suite) : '–'}</td>` : ''}<td style="font-weight:800">${tv ? meur0(tv) : '–'}</td><td class="small">${tv && pv ? pct(tv, pv) : '–'}</td></tr>`; }).join('')}
+      </table></section>`;
+  } else {
+    const col = anni.map(a => { const v = { loft: 0, suite: 0 }; Object.keys(m).filter(k => +k.slice(0, 4) === a).forEach(k => { v.loft += m[k].loft; v.suite += m[k].suite; }); return { lab: String(a), v, on: a === ora.getFullYear() }; });
+    corpo = `<section class="card mt" style="padding:14px 12px 8px"><div class="between" style="margin:0 4px 6px"><b>Istogramma anno per anno</b><span class="small" style="display:flex;gap:10px">${leg}</span></div>${svgBarre(col, serie, { aria: 'Lordo per anno' })}
+        <div class="small muted" style="margin:2px 4px 6px">L'anno in corso comprende anche i mesi già prenotati</div></section>
+      ${anni.length > 1 ? `<section class="card mt" style="padding:14px 12px 8px"><b style="margin:0 4px">Andamento annuale</b>${svgLinee(col.map(x => x.lab), [{ col: '#121A21', v: col.map(x => tot(x.v)) }])}</section>` : ''}
+      <section class="card mt" style="padding:6px 14px"><table style="width:100%;border-collapse:collapse;font-size:14px">
+        <tr class="small muted" style="text-align:right"><th style="text-align:left;padding:8px 0;font-weight:700">Anno</th>${serie.length > 1 ? '<th style="font-weight:700">Loft</th><th style="font-weight:700">Suite</th>' : ''}<th style="font-weight:700">Totale</th><th style="font-weight:700">vs prima</th></tr>
+        ${col.slice().reverse().map((x, i, a) => { const tv = tot(x.v), pv = a[i + 1] ? tot(a[i + 1].v) : 0;
+          return `<tr style="border-top:1px solid var(--line);text-align:right"><td style="text-align:left;padding:8px 0;font-weight:700">${x.lab}</td>${serie.length > 1 ? `<td>${meur0(x.v.loft)}</td><td>${meur0(x.v.suite)}</td>` : ''}<td style="font-weight:800">${meur0(tv)}</td><td class="small">${+x.lab > ora.getFullYear() ? '<span class="muted">solo prenotato</span>' : pv ? pct(tv, pv) : '–'}</td></tr>`; }).join('')}
+      </table></section>`;
+  }
+  sheet(sheetHead('Lordo prenotazioni') + `<p class="small muted" style="margin:-4px 2px 12px">Quanto hanno pagato gli ospiti (lordo, prima di commissioni e tasse), per mese di check-in.</p>
+    <div class="seg">${pill('mese', 'Mensile', AL.vista, 'AL.vista')}${pill('anno', 'Annuale', AL.vista, 'AL.vista')}</div>
+    <div class="seg" style="margin-top:8px">${pill('entrambe', 'Entrambe', AL.p, 'AL.p')}${pill('loft', 'Loft', AL.p, 'AL.p')}${pill('suite', 'Suite', AL.p, 'AL.p')}</div>
+    <div class="mt">${corpo}</div>`, true);
 }
 function apriAndamentoPul() {
   const done = pulFatte(), mesi = {}, anni = {};
